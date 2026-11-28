@@ -75,12 +75,18 @@ function readWarehouseDeployment(mode = 'off', encodedStores = '[]') {
                     throw new Error('Invalid test payment opt-in or local validation endpoint');
             }
 
-            for (const optIn of [store.allowHostedSandboxCheck, store.allowHostedSandboxCardPreview]) {
+            const hostedPaymentOptions = [
+                store.allowHostedSandboxCheck,
+                store.allowHostedSandboxCardPreview,
+                store.allowHostedSandboxCardSubmission,
+            ];
+
+            for (const optIn of hostedPaymentOptions) {
                 if (optIn !== undefined && typeof optIn !== 'boolean')
                     throw new Error('Invalid hosted Sandbox Cowboy payment opt-in');
             }
             if (
-                (store.allowHostedSandboxCheck || store.allowHostedSandboxCardPreview) &&
+                hostedPaymentOptions.includes(true) &&
                 (mode !== 'staging' ||
                     store.checkoutOrigin !== 'https://sandboxcatalystcheckout.mncillc.com' ||
                     store.validationEndpoint !==
@@ -141,6 +147,9 @@ function readWarehouseDeployment(mode = 'off', encodedStores = '[]') {
                     : {}),
                 ...(store.allowHostedSandboxCardPreview === true
                     ? { allowHostedSandboxCardPreview: true }
+                    : {}),
+                ...(store.allowHostedSandboxCardSubmission === true
+                    ? { allowHostedSandboxCardSubmission: true }
                     : {}),
                 ...oneClickSettings(store, mode),
                 ...(store.allowCheckTest === true ? { allowCheckTest: true } : {}),

@@ -285,6 +285,47 @@ it('accepts only a current null-gateway standard card grant for the hosted form'
     }
 });
 
+it('requires both hosted card opt-ins and excludes wallets and other gateways from submission', () => {
+    const methodId = 'bigcommerce_payments_creditcards';
+    const preview = {
+        version: 1 as const,
+        methodId,
+        gatewayId: null,
+        token: 'card',
+        expiresAt: 9999999999,
+    };
+    const grant = { ...preview, allowSubmission: true };
+    const store = deployment.getWarehouseDeployment().stores[0];
+    const configure = jest.mocked(deployment.getWarehouseDeployment);
+
+    try {
+        configure.mockReturnValue({
+            mode: 'staging',
+            stores: [{ ...store, allowHostedSandboxCardPreview: true }],
+        });
+        acceptPaymentGrants([grant]);
+        expect(paymentGrants()).toEqual([]);
+        configure.mockReturnValue({
+            mode: 'staging',
+            stores: [{ ...store, allowHostedSandboxCardSubmission: true }],
+        });
+        acceptPaymentGrants([preview]);
+        expect(paymentGrants()).toEqual([]);
+        acceptPaymentGrants([
+            grant,
+            { ...grant, gatewayId: 'other' },
+            { ...grant, methodId: 'bigcommerce_payments' },
+        ]);
+        expect(paymentGrants()).toEqual([grant]);
+        expect(isStandardCardPreviewOnly(methodId)).toBe(false);
+        expect(isPaymentProviderAllowed(methodId, 'payment')).toBe(true);
+        expect(isPaymentProviderAllowed(methodId, 'express')).toBe(false);
+        expect(isPaymentProviderAllowed('bigcommerce_payments', 'payment')).toBe(false);
+    } finally {
+        acceptPaymentGrants(undefined);
+    }
+});
+
 it('allows a local claim only for the explicitly selected standard card and exact grant', () => {
     const pair = { methodId: 'bigcommerce_payments_creditcards', gatewayId: null } as const;
     const grant = { ...pair, version: 1 as const, token: 'card-grant', expiresAt: 9999999999 };

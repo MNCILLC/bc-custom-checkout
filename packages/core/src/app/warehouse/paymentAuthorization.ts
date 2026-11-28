@@ -23,6 +23,7 @@ export interface PaymentGrant {
     token: string;
     expiresAt: number;
     testMode?: boolean;
+    allowSubmission?: boolean;
 }
 
 export interface PaymentClaim {
@@ -148,7 +149,11 @@ function eligibleGrants(use: 'form' | 'submission'): PaymentGrant[] | undefined 
         if (grant.methodId === PaymentMethodId.BigCommercePaymentsCreditCards) {
             if (grant.gatewayId !== null) return false;
             if (deployment.mode === 'staging')
-                return use === 'form' && store.allowHostedSandboxCardPreview === true;
+                return (
+                    (use === 'form' && store.allowHostedSandboxCardPreview === true) ||
+                    (store.allowHostedSandboxCardSubmission === true &&
+                        grant.allowSubmission === true)
+                );
 
             return (
                 deployment.mode === 'development' &&

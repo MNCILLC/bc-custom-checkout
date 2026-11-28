@@ -8,9 +8,14 @@ export interface WarehouseDeployment {
         allowCheckTest?: boolean;
         allowHostedSandboxCheck?: boolean;
         allowHostedSandboxCardPreview?: boolean;
+        allowHostedSandboxCardSubmission?: boolean;
         allowTestProvider?: boolean;
         localCardPreview?:
-            | { methodId: 'bigcommerce_payments_creditcards'; gatewayId: null; allowClaim?: boolean }
+            | {
+                  methodId: 'bigcommerce_payments_creditcards';
+                  gatewayId: null;
+                  allowClaim?: boolean;
+              }
             | { methodId: string; gatewayId: string };
         validationEndpoint: string;
         initializationEndpoint?: string;

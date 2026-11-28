@@ -278,6 +278,7 @@ it('scopes the hosted standard card preview independently of purchasing', () => 
     const read = (changes = {}, mode = 'staging') =>
         readWarehouseDeployment(mode, JSON.stringify([{ ...sandbox, ...changes }])).stores[0];
     const on = { allowHostedSandboxCardPreview: true };
+    const submission = { allowHostedSandboxCardSubmission: true };
 
     expect(read()).toEqual(sandbox);
     expect(read({ allowHostedSandboxCardPreview: false })).toEqual(sandbox);
@@ -286,6 +287,15 @@ it('scopes the hosted standard card preview independently of purchasing', () => 
     expect(() => read({ ...on, validationEndpoint: stores[0].validationEndpoint })).toThrow();
     expect(() => read({ allowHostedSandboxCardPreview: 'true' })).toThrow();
     expect(() => read(on, 'development')).toThrow();
+
+    expect(read(submission)).toEqual({ ...sandbox, ...submission });
+    expect(read({ allowHostedSandboxCardSubmission: false })).toEqual(sandbox);
+    expect(() => read({ allowHostedSandboxCardSubmission: 'true' })).toThrow();
+    expect(() => read({ ...submission, checkoutOrigin: stores[0].checkoutOrigin })).toThrow();
+    expect(() =>
+        read({ ...submission, validationEndpoint: stores[0].validationEndpoint }),
+    ).toThrow();
+    expect(() => read(submission, 'development')).toThrow();
 });
 
 it('requires an explicit Sandbox Cowboy opt-in to combine both methods in staging', () => {
