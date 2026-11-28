@@ -13,7 +13,11 @@ import {
 } from '@bigcommerce/checkout/ui';
 
 import { withCheckout } from '../checkout';
-import { paymentMethodWarning, subscribePaymentGrants } from '../warehouse/paymentAuthorization';
+import {
+    isStandardCardPreviewOnly,
+    paymentMethodWarning,
+    subscribePaymentGrants,
+} from '../warehouse/paymentAuthorization';
 import { getCartLimitMessage, subscribeTestProviderEligibility } from '../warehouse/testProvider';
 
 import { PaymentMethodId, PaymentMethodType } from './paymentMethod';
@@ -166,6 +170,9 @@ const PaymentSubmitButton: FunctionComponent<
         subscribeTestProviderEligibility,
         getCartLimitMessage,
     );
+    const isCardPreview = useSyncExternalStore(subscribePaymentGrants, () =>
+        isPaymentDataRequired ? isStandardCardPreviewOnly(methodId, methodGateway) : false,
+    );
     const methodWarning = useSyncExternalStore(subscribePaymentGrants, () =>
         isPaymentDataRequired ? paymentMethodWarning(methodId, methodGateway) : undefined,
     );
@@ -200,6 +207,7 @@ const PaymentSubmitButton: FunctionComponent<
                     isInitializing ||
                     isSubmitting ||
                     isDisabled ||
+                    isCardPreview ||
                     !!cartLimitMessage ||
                     !!methodWarning
                 }

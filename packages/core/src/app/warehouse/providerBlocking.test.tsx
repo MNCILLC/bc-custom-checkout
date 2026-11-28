@@ -22,9 +22,15 @@ import WalletComponent from '../../../../bigcommerce-payments-integration/src/co
 
 import { type WarehouseCheckoutConfig } from './config';
 import * as deployment from './deployment';
-import { acceptPaymentGrants } from './paymentAuthorization';
+import {
+    acceptPaymentGrants,
+    isStandardCardPreviewOnly,
+    paymentGrants,
+    paymentMethodWarning,
+} from './paymentAuthorization';
 import { installPurchaseGuards } from './purchaseGuards';
 import { requireSubmissionReview } from './recovery';
+import { assertTestPayment, canSubmitTestPayment } from './testPayment';
 
 jest.mock('./deployment', () => ({ getWarehouseDeployment: jest.fn() }));
 
@@ -150,6 +156,103 @@ it('shows only the granted local card and gateway on the normal payment form', (
         acceptPaymentGrants(undefined);
     }
 });
+it('uses the local standard card grant for the form only, including when another method can submit', () => {
+    const pair = { methodId: 'bigcommerce_payments_creditcards', gatewayId: null } as const;
+    const grant = { ...pair, version: 1 as const, token: 'preview-grant', expiresAt: 9999999999 };
+    const store = { ...deployment.getWarehouseDeployment().stores[0], localCardPreview: pair };
+    const configure = jest.mocked(deployment.getWarehouseDeployment);
+    const allowed = () => isPaymentProviderAllowed(pair.methodId, 'payment');
+    const check = { ...grant, methodId: 'cheque', token: 'check-grant' };
+    const cardSelection = {
+        methodId: pair.methodId,
+        selectedMethodId: pair.methodId,
+        customSubmit: false,
+        usesStoredInstrument: false,
+        shouldSaveInstrument: false,
+    };
+
+    configure.mockReturnValue({ mode: 'development', stores: [store] });
+    try {
+        expect(allowed()).toBe(false);
+        acceptPaymentGrants([grant]);
+        expect(allowed()).toBe(true);
+        expect(paymentGrants()).toEqual([]);
+        expect(canSubmitTestPayment()).toBe(false);
+        expect(isPaymentProviderAllowed(pair.methodId, 'payment', 'wrong')).toBe(false);
+        expect(isPaymentProviderAllowed(pair.methodId, 'express')).toBe(false);
+        for (const id of [
+            'bigcommerce_payments',
+            'bigcommerce_payments_venmo',
+            'bigcommerce_payments_paylater',
+            'bigcommerce_payments_apms',
+            'bigcommerce_payments_fastlane',
+        ]) {
+            expect(isPaymentProviderAllowed(id, 'payment')).toBe(false);
+            expect(isPaymentProviderAllowed(id, 'express')).toBe(false);
+        }
+
+        configure.mockReturnValue({
+            mode: 'development',
+            stores: [{ ...store, allowCheckTest: true, allowTestProvider: true }],
+        });
+        acceptPaymentGrants([grant, check]);
+        expect(paymentGrants()).toEqual([check]);
+        expect(paymentMethodWarning(pair.methodId)).toBeUndefined();
+        expect(() => assertTestPayment(cardSelection)).toThrow();
+        configure.mockReturnValue({
+            mode: 'development',
+            stores: [{ ...store, localCardPreview: undefined }],
+        });
+        expect(allowed()).toBe(false);
+        configure.mockReturnValue({ mode: 'staging', stores: [store] });
+        expect(allowed()).toBe(false);
+        configure.mockReturnValue({ mode: 'development', stores: [store] });
+        acceptPaymentGrants([{ ...grant, gatewayId: 'wrong' }]);
+        expect(allowed()).toBe(false);
+        acceptPaymentGrants([{ ...grant, expiresAt: 1 }]);
+        expect(allowed()).toBe(false);
+        acceptPaymentGrants([]);
+        expect(allowed()).toBe(false);
+        acceptPaymentGrants([grant]);
+        window.warehouseCheckout = fixture();
+        expect(allowed()).toBe(false);
+        acceptPaymentGrants([grant]);
+        requireSubmissionReview();
+        expect(allowed()).toBe(false);
+    } finally {
+        acceptPaymentGrants(undefined);
+    }
+});
+
+it('allows a local claim only for the explicitly selected standard card and exact grant', () => {
+    const pair = { methodId: 'bigcommerce_payments_creditcards', gatewayId: null } as const;
+    const grant = { ...pair, version: 1 as const, token: 'card-grant', expiresAt: 9999999999 };
+    const store = {
+        ...deployment.getWarehouseDeployment().stores[0],
+        localCardPreview: { ...pair, allowClaim: true },
+    };
+    const configure = jest.mocked(deployment.getWarehouseDeployment);
+    configure.mockReturnValue({ mode: 'development', stores: [store] });
+
+    try {
+        expect(isStandardCardPreviewOnly(pair.methodId)).toBe(true);
+        acceptPaymentGrants([grant, { ...grant, methodId: 'bigcommerce_payments_venmo' }]);
+        expect(paymentGrants()).toEqual([grant]);
+        expect(isStandardCardPreviewOnly(pair.methodId)).toBe(false);
+        expect(isStandardCardPreviewOnly(pair.methodId, 'wallet')).toBe(true);
+        expect(isPaymentProviderAllowed(pair.methodId, 'express')).toBe(false);
+        expect(isPaymentProviderAllowed('bigcommerce_payments_venmo', 'payment')).toBe(false);
+
+        configure.mockReturnValue({ mode: 'staging', stores: [store] });
+        expect(paymentGrants()).toEqual([]);
+        configure.mockReturnValue({ mode: 'development', stores: [store] });
+        acceptPaymentGrants([]);
+        expect(isStandardCardPreviewOnly(pair.methodId)).toBe(true);
+    } finally {
+        acceptPaymentGrants(undefined);
+    }
+});
+
 it('preserves ordinary checkout with no warehouse handoff', () => {
     ordinary();
     expect(() => assertPaymentProviderAllowed('bigcommerce_payments', 'payment')).not.toThrow();

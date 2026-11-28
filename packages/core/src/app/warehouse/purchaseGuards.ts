@@ -2,7 +2,7 @@ import { setPaymentProviderGuard } from '@bigcommerce/checkout/payment-integrati
 
 import { getWarehouseCheckout, validateWarehouseCheckout } from './config';
 import { getWarehouseDeployment } from './deployment';
-import { paymentGrants } from './paymentAuthorization';
+import { hasPaymentFormGrant } from './paymentAuthorization';
 import { assertNoSubmissionRecovery, submissionNeedsReview } from './recovery';
 import { canSubmitTestPayment } from './testPayment';
 
@@ -27,15 +27,7 @@ export function installPurchaseGuards() {
                 return;
             }
 
-            // Gateway-bound grants are restricted to the configured local test card.
-            if (
-                gatewayId &&
-                paymentGrants()?.some(
-                    (grant) => grant.methodId === methodId && grant.gatewayId === gatewayId,
-                )
-            ) {
-                return;
-            }
+            if (hasPaymentFormGrant(methodId, gatewayId)) return;
         }
 
         throw new Error(

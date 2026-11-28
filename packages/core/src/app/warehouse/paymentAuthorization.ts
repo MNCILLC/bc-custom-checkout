@@ -1,3 +1,5 @@
+import { PaymentMethodId } from '@bigcommerce/checkout/payment-integration-api';
+
 import { getWarehouseCheckout } from './config';
 import { getWarehouseDeployment } from './deployment';
 
@@ -109,7 +111,7 @@ export function subscribePaymentGrants(listener: () => void) {
 }
 
 // Undefined denotes an older validator. An empty offer from the new validator is authoritative.
-export function paymentGrants(): PaymentGrant[] | undefined {
+function eligibleGrants(use: 'form' | 'submission'): PaymentGrant[] | undefined {
     if (!accepted) return undefined;
 
     const config = getWarehouseCheckout();
@@ -143,6 +145,16 @@ export function paymentGrants(): PaymentGrant[] | undefined {
     return accepted.grants.filter((grant) => {
         if (grant.expiresAt <= Math.floor(Date.now() / 1000)) return false;
 
+        if (grant.methodId === PaymentMethodId.BigCommercePaymentsCreditCards) {
+            return (
+                deployment.mode === 'development' &&
+                grant.gatewayId === null &&
+                store.localCardPreview?.methodId === grant.methodId &&
+                store.localCardPreview.gatewayId === null &&
+                (use === 'form' || store.localCardPreview.allowClaim === true)
+            );
+        }
+
         if (grant.gatewayId !== null) {
             const preview = store.localCardPreview;
 
@@ -164,6 +176,32 @@ export function paymentGrants(): PaymentGrant[] | undefined {
     });
 }
 
+// Only these grants can enter the claim and order submission path.
+export function paymentGrants(): PaymentGrant[] | undefined {
+    return eligibleGrants('submission');
+}
+
+export function hasPaymentFormGrant(methodId?: string, gatewayId?: string): boolean {
+    return !!findGrant(eligibleGrants('form') ?? [], methodId, gatewayId);
+}
+
+// A warehouse card preview can initialize even when it cannot submit a claim.
+export function isStandardCardPreviewOnly(methodId?: string, gatewayId?: string): boolean {
+    if (
+        methodId !== PaymentMethodId.BigCommercePaymentsCreditCards ||
+        typeof window === 'undefined' ||
+        !window.warehouseCheckout
+    ) {
+        return false;
+    }
+
+    try {
+        return !findGrant(paymentGrants() ?? [], methodId, gatewayId);
+    } catch {
+        return true;
+    }
+}
+
 function findGrant(grants: PaymentGrant[], methodId?: string, gatewayId?: string) {
     return grants.find(
         (grant) => grant.methodId === methodId && grant.gatewayId === (gatewayId ?? null),
@@ -174,7 +212,7 @@ export function paymentMethodWarning(methodId?: string, gatewayId?: string) {
     if (!methodId || !accepted) return;
 
     try {
-        const grants = paymentGrants();
+        const grants = eligibleGrants('form');
 
         if (!grants || findGrant(grants, methodId, gatewayId)) return;
         if (grants.length) return 'payment.errors.payment_method_no_longer_available';

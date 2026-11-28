@@ -252,13 +252,13 @@ const BigCommercePaymentsCreditCardsPaymentMethod: FunctionComponent<PaymentMeth
     const initializeBigCommercePaymentsCreditCardPayment: CreditCardPaymentMethodProps['initializePayment'] =
         useCallback(
             async (options, selectedInstrument) => {
-                assertPaymentProviderAllowed(method.id, 'payment');
+                assertPaymentProviderAllowed(method.id, 'payment', method.gateway ?? undefined);
 
                 const form = isHostedFormEnabled
                     ? await getHostedFormOptions(selectedInstrument)
                     : undefined;
 
-                assertPaymentProviderAllowed(method.id, 'payment');
+                assertPaymentProviderAllowed(method.id, 'payment', method.gateway ?? undefined);
 
                 return initializePayment({
                     ...options,
@@ -269,7 +269,7 @@ const BigCommercePaymentsCreditCardsPaymentMethod: FunctionComponent<PaymentMeth
                     },
                 });
             },
-            [getHostedFormOptions, initializePayment, method.id],
+            [getHostedFormOptions, initializePayment, method.gateway, method.id],
         );
 
     // Info: isHostedFormEnabled is an option in store config which responsible for switching BigCommercePayments Credit Card form

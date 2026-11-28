@@ -230,6 +230,46 @@ it('accepts a local card preview only for an explicitly opted-in development sto
     }
 });
 
+it('allows a null gateway only for the standard card preview on a local validator', () => {
+    const previous = process.env.NODE_ENV;
+    const preview = { methodId: 'bigcommerce_payments_creditcards', gatewayId: null };
+    const store = {
+        ...stores[0],
+        validationEndpoint: 'http://localhost:3000/api/warehouse/validate',
+        localCardPreview: preview,
+    };
+    const read = (changes = {}, mode = 'development') =>
+        readWarehouseDeployment(mode, JSON.stringify([{ ...store, ...changes }]));
+
+    try {
+        process.env.NODE_ENV = 'development';
+        expect(read().stores[0]).toEqual(store);
+        const claimPreview = { ...preview, allowClaim: true };
+        expect(read({ localCardPreview: claimPreview }).stores[0].localCardPreview).toEqual(
+            claimPreview,
+        );
+        expect(() => read({ localCardPreview: claimPreview }, 'staging')).toThrow();
+        expect(() => read({ localCardPreview: { ...preview, allowClaim: 'true' } })).toThrow();
+
+        expect(() => read({}, 'staging')).toThrow();
+        expect(() => read({ validationEndpoint: stores[0].validationEndpoint })).toThrow();
+
+        for (const [methodId, gatewayId] of [
+            [preview.methodId, 'unexpected'],
+            ['bigcommerce_payments_venmo', null],
+            ['bigcommerce_payments', 'unexpected'],
+            ['fixture-card', null],
+        ]) {
+            expect(() =>
+                read({ allowTestProvider: true, localCardPreview: { methodId, gatewayId } }),
+            ).toThrow();
+        }
+    } finally {
+        if (previous === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = previous;
+    }
+});
+
 it('requires an explicit Sandbox Cowboy opt-in to combine both methods in staging', () => {
     const sandbox = {
         checkoutOrigin: 'https://sandboxcatalystcheckout.mncillc.com',

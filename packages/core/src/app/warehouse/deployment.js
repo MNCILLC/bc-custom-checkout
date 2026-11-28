@@ -1,4 +1,6 @@
 // Shared by webpack and checkout runtime. Contains public routing policy only.
+const bigCommercePaymentsCardMethodId = 'bigcommerce_payments_creditcards';
+
 function httpsUrl(value, originOnly, local = false) {
     if (typeof value !== 'string') throw new Error('Invalid URL');
 
@@ -100,23 +102,39 @@ function readWarehouseDeployment(mode = 'off', encodedStores = '[]') {
 
             const preview = store.localCardPreview;
 
-            if (
-                preview !== undefined &&
-                (mode !== 'development' ||
-                    !store.allowTestProvider ||
-                    typeof preview?.methodId !== 'string' ||
-                    !preview.methodId.length ||
-                    preview.methodId.length > 128 ||
-                    ['cheque', 'bigpaypay'].includes(preview.methodId) ||
-                    typeof preview.gatewayId !== 'string' ||
-                    !preview.gatewayId.length ||
-                    preview.gatewayId.length > 128)
-            )
-                throw new Error('Invalid local card preview');
+            if (preview !== undefined) {
+                const valid =
+                    preview?.methodId === bigCommercePaymentsCardMethodId
+                        ? preview.gatewayId === null &&
+                          (preview.allowClaim === undefined || typeof preview.allowClaim === 'boolean')
+                        : preview?.allowClaim === undefined &&
+                          store.allowTestProvider === true &&
+                          typeof preview?.methodId === 'string' &&
+                          preview.methodId.length > 0 &&
+                          preview.methodId.length <= 128 &&
+                          !preview.methodId.startsWith('bigcommerce_payments') &&
+                          !['cheque', 'bigpaypay'].includes(preview.methodId) &&
+                          typeof preview.gatewayId === 'string' &&
+                          preview.gatewayId.length > 0 &&
+                          preview.gatewayId.length <= 128;
+
+                if (
+                    mode !== 'development' ||
+                    new URL(store.validationEndpoint).origin !== 'http://localhost:3000' ||
+                    !valid
+                )
+                    throw new Error('Invalid local card preview');
+            }
 
             return {
                 ...(preview
-                    ? { localCardPreview: { methodId: preview.methodId, gatewayId: preview.gatewayId } }
+                    ? {
+                          localCardPreview: {
+                              methodId: preview.methodId,
+                              gatewayId: preview.gatewayId,
+                              ...(preview.allowClaim === true ? { allowClaim: true } : {}),
+                          },
+                      }
                     : {}),
                 ...(store.allowTestProvider === true ? { allowTestProvider: true } : {}),
                 ...(store.allowHostedSandboxCheck === true
