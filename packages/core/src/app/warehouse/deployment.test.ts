@@ -270,6 +270,24 @@ it('allows a null gateway only for the standard card preview on a local validato
     }
 });
 
+it('scopes the hosted standard card preview independently of purchasing', () => {
+    const sandbox = {
+        checkoutOrigin: 'https://sandboxcatalystcheckout.mncillc.com',
+        validationEndpoint: 'https://sandboxcatalyst.mncillc.com/api/warehouse/validate',
+    };
+    const read = (changes = {}, mode = 'staging') =>
+        readWarehouseDeployment(mode, JSON.stringify([{ ...sandbox, ...changes }])).stores[0];
+    const on = { allowHostedSandboxCardPreview: true };
+
+    expect(read()).toEqual(sandbox);
+    expect(read({ allowHostedSandboxCardPreview: false })).toEqual(sandbox);
+    expect(read(on)).toEqual({ ...sandbox, ...on });
+    expect(() => read({ ...on, checkoutOrigin: stores[0].checkoutOrigin })).toThrow();
+    expect(() => read({ ...on, validationEndpoint: stores[0].validationEndpoint })).toThrow();
+    expect(() => read({ allowHostedSandboxCardPreview: 'true' })).toThrow();
+    expect(() => read(on, 'development')).toThrow();
+});
+
 it('requires an explicit Sandbox Cowboy opt-in to combine both methods in staging', () => {
     const sandbox = {
         checkoutOrigin: 'https://sandboxcatalystcheckout.mncillc.com',

@@ -75,23 +75,22 @@ function readWarehouseDeployment(mode = 'off', encodedStores = '[]') {
                     throw new Error('Invalid test payment opt-in or local validation endpoint');
             }
 
+            for (const optIn of [store.allowHostedSandboxCheck, store.allowHostedSandboxCardPreview]) {
+                if (optIn !== undefined && typeof optIn !== 'boolean')
+                    throw new Error('Invalid hosted Sandbox Cowboy payment opt-in');
+            }
             if (
-                store.allowHostedSandboxCheck !== undefined &&
-                typeof store.allowHostedSandboxCheck !== 'boolean'
-            )
-                throw new Error('Invalid hosted Sandbox Cowboy payment opt-in');
-            if (
-                store.allowHostedSandboxCheck &&
+                (store.allowHostedSandboxCheck || store.allowHostedSandboxCardPreview) &&
                 (mode !== 'staging' ||
-                    !store.allowCheckTest ||
-                    !store.allowTestProvider ||
                     store.checkoutOrigin !== 'https://sandboxcatalystcheckout.mncillc.com' ||
                     store.validationEndpoint !==
                         'https://sandboxcatalyst.mncillc.com/api/warehouse/validate')
             )
                 throw new Error(
-                    'Shared hosted test payments require the Sandbox Cowboy checkout and validator',
+                    'Hosted sandbox payment options require the Sandbox Cowboy checkout and validator',
                 );
+            if (store.allowHostedSandboxCheck && (!store.allowCheckTest || !store.allowTestProvider))
+                throw new Error('Shared hosted test payments require both payment opt-ins');
             if (
                 mode === 'staging' &&
                 store.allowTestProvider &&
@@ -139,6 +138,9 @@ function readWarehouseDeployment(mode = 'off', encodedStores = '[]') {
                 ...(store.allowTestProvider === true ? { allowTestProvider: true } : {}),
                 ...(store.allowHostedSandboxCheck === true
                     ? { allowHostedSandboxCheck: true }
+                    : {}),
+                ...(store.allowHostedSandboxCardPreview === true
+                    ? { allowHostedSandboxCardPreview: true }
                     : {}),
                 ...oneClickSettings(store, mode),
                 ...(store.allowCheckTest === true ? { allowCheckTest: true } : {}),

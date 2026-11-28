@@ -146,9 +146,12 @@ function eligibleGrants(use: 'form' | 'submission'): PaymentGrant[] | undefined 
         if (grant.expiresAt <= Math.floor(Date.now() / 1000)) return false;
 
         if (grant.methodId === PaymentMethodId.BigCommercePaymentsCreditCards) {
+            if (grant.gatewayId !== null) return false;
+            if (deployment.mode === 'staging')
+                return use === 'form' && store.allowHostedSandboxCardPreview === true;
+
             return (
                 deployment.mode === 'development' &&
-                grant.gatewayId === null &&
                 store.localCardPreview?.methodId === grant.methodId &&
                 store.localCardPreview.gatewayId === null &&
                 (use === 'form' || store.localCardPreview.allowClaim === true)

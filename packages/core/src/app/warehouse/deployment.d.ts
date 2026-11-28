@@ -7,6 +7,7 @@ export interface WarehouseDeployment {
         handoffEndpoint?: string;
         allowCheckTest?: boolean;
         allowHostedSandboxCheck?: boolean;
+        allowHostedSandboxCardPreview?: boolean;
         allowTestProvider?: boolean;
         localCardPreview?:
             | { methodId: 'bigcommerce_payments_creditcards'; gatewayId: null; allowClaim?: boolean }
