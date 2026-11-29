@@ -39,6 +39,7 @@ import {
     shippingQuoteFailedMessage,
 } from '@bigcommerce/checkout/test-framework';
 import {
+    act,
     renderWithoutWrapper as render,
     screen,
     waitFor,
@@ -131,7 +132,7 @@ describe('Shipping step', () => {
     describe('Shipping step happy paths', () => {
         function mockWarehouseShippingPreferences() {
             const cartId = checkoutWithMultiShippingCart.id;
-            const handoff = jest.spyOn(warehouseConfig, 'getWarehouseCheckout').mockReturnValue({
+            const current: warehouseConfig.WarehouseCheckoutConfig = {
                 version: 1,
                 cartId,
                 preview: true,
@@ -149,7 +150,10 @@ describe('Shipping step', () => {
                     revision: '1',
                     expiresAt: 9999999999,
                 },
-            });
+            };
+            const handoff = jest
+                .spyOn(warehouseConfig, 'getWarehouseCheckout')
+                .mockReturnValue(current);
             const endpoint = jest
                 .spyOn(freight, 'freightEndpoint')
                 .mockReturnValue('https://example.invalid/freight');
@@ -162,6 +166,8 @@ describe('Shipping step', () => {
             });
 
             return {
+                current,
+                handoff,
                 load,
                 restore() {
                     load.mockRestore();
@@ -170,6 +176,104 @@ describe('Shipping step', () => {
                 },
             };
         }
+
+        it.each([
+            ['current cart and revision', checkoutWithMultiShippingCart.id, '1', true],
+            ['another cart', 'another-cart', '1', false],
+            ['another revision', checkoutWithMultiShippingCart.id, '2', false],
+        ] as const)(
+            'gates both fulfillment options on preferences for the %s',
+            async (_, cartId, revision, matches) => {
+                checkoutService = checkout.use(CheckoutPreset.CheckoutWithMultiShippingCart);
+
+                const { load, restore } = mockWarehouseShippingPreferences();
+                let resolveRead!: (value: freight.FreightResponse) => void;
+                const pending = new Promise<freight.FreightResponse>((resolve) => {
+                    resolveRead = resolve;
+                });
+
+                load.mockReturnValue(pending);
+
+                const save = jest.spyOn(freight, 'saveFreightPreferences');
+                const validate = jest.spyOn(validation, 'validateCurrentWarehouse');
+
+                try {
+                    render(<CheckoutTest {...defaultProps} />);
+
+                    const pickup = await screen.findByTestId('warehouse-pickup');
+                    const ship = screen.getByTestId('warehouse-ship');
+
+                    expect(pickup).toBeDisabled();
+                    expect(ship).toBeDisabled();
+                    await userEvent.click(pickup);
+                    expect(validate).not.toHaveBeenCalledWith('pickup');
+                    expect(save).not.toHaveBeenCalled();
+
+                    await act(async () => {
+                        resolveRead({
+                            version: 1,
+                            cartId,
+                            revision,
+                            preferences: null,
+                            services: [],
+                        });
+                        await pending;
+                    });
+
+                    if (matches) {
+                        expect(pickup).toBeEnabled();
+                        expect(ship).toBeEnabled();
+                    } else {
+                        expect(pickup).toBeDisabled();
+                        expect(ship).toBeDisabled();
+                    }
+                } finally {
+                    save.mockRestore();
+                    validate.mockRestore();
+                    restore();
+                }
+            },
+        );
+
+        it('ignores a late Freight response after loading the new revision', async () => {
+            checkoutService = checkout.use(CheckoutPreset.CheckoutWithMultiShippingCart);
+
+            const { load, handoff, current, restore } = mockWarehouseShippingPreferences();
+            const preferences = {
+                version: 1,
+                cartId: current.cartId,
+                preferences: null,
+                services: [],
+            };
+            let finishOldRead!: () => void;
+            const oldRead = new Promise<void>((resolve) => {
+                finishOldRead = resolve;
+            });
+
+            load.mockReturnValueOnce(oldRead.then(() => ({ ...preferences, revision: '1' })));
+            load.mockResolvedValue({ ...preferences, revision: '2' });
+
+            try {
+                const view = render(<CheckoutTest {...defaultProps} />);
+                const pickup = await screen.findByTestId('warehouse-pickup');
+
+                expect(pickup).toBeDisabled();
+                handoff.mockReturnValue({
+                    ...current,
+                    validation: { ...current.validation, revision: '2' },
+                });
+                view.rerender(<CheckoutTest {...defaultProps} resolvedStockWarning="" />);
+                await waitFor(() => expect(pickup).toBeEnabled());
+                await act(async () => {
+                    finishOldRead();
+                    await oldRead;
+                });
+                expect(pickup).toBeEnabled();
+                expect(screen.getByTestId('warehouse-ship')).toBeEnabled();
+            } finally {
+                restore();
+            }
+        });
 
         it('places Get rates and Reset shipping under the selected warehouse shipping address', async () => {
             checkoutService = checkout.use(CheckoutPreset.CheckoutWithMultiShippingCart);

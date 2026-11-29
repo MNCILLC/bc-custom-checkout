@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { Button, ButtonVariant, Tooltip, TooltipTrigger } from '@bigcommerce/checkout/ui';
@@ -18,6 +18,7 @@ export default function FreightDelivery({
     busy = false,
     shippingActionsTarget,
     onApply,
+    onPreferencesLoaded,
     onReady,
     onUnready,
 }: {
@@ -26,6 +27,7 @@ export default function FreightDelivery({
     busy?: boolean;
     shippingActionsTarget?: HTMLElement | null;
     onApply(codes: string[]): Promise<boolean>;
+    onPreferencesLoaded?(response?: FreightResponse): void;
     onUnready(): void;
     onReady(): void;
 }) {
@@ -33,10 +35,15 @@ export default function FreightDelivery({
     const [codes, setCodes] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const latestRead = useRef(0);
     const enabled = !!freightEndpoint();
     const reload = async (reset = true) => {
+        const read = ++latestRead.current;
+
         setLoading(true);
         setError('');
+        setData(undefined);
+        onPreferencesLoaded?.(undefined);
         if (reset) invalidateFreight();
         onUnready();
         setShippingQuoteStatus('loading');
@@ -44,7 +51,9 @@ export default function FreightDelivery({
         try {
             const result = await loadFreightPreferences();
 
+            if (read !== latestRead.current) return;
             setData(result);
+            onPreferencesLoaded?.(result);
             setCodes(result.preferences?.accessorials ?? []);
 
             if (freightApproved(pickup)) {
@@ -54,6 +63,7 @@ export default function FreightDelivery({
                 setShippingQuoteStatus('review');
             }
         } catch {
+            if (read !== latestRead.current) return;
             setShippingQuoteStatus('failed');
             setError(
                 pickup
@@ -61,12 +71,16 @@ export default function FreightDelivery({
                     : 'Unable to load delivery preferences. Choose a shipping address, then select Reset shipping.',
             );
         } finally {
-            setLoading(false);
+            if (read === latestRead.current) setLoading(false);
         }
     };
 
     useEffect(() => {
         if (enabled) void reload(false);
+
+        return () => {
+            latestRead.current++;
+        };
     }, [enabled, pickup]);
     if (!enabled) return null;
 

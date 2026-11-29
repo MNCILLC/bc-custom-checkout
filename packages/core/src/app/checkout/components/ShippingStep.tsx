@@ -18,6 +18,7 @@ import {
 import {
     approveFreightPreferences,
     freightEndpoint,
+    type FreightResponse,
     hasRestoredPickupReview,
     rememberPickupReview,
     saveFreightPreferences,
@@ -83,10 +84,19 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
     const switching = transition !== undefined;
     const [switchError, setSwitchError] = useState('');
     const [freightReady, setFreightReady] = useState(!freightEndpoint());
+    const [loadedPreferences, setLoadedPreferences] = useState<FreightResponse>();
     const [addressBusy, setAddressBusy] = useState(false);
     const [freightActionsTarget, setFreightActionsTarget] = useState<HTMLDivElement | null>(null);
     const reviewedCart = useRef<string>();
-    const warehouse = getWarehouseCheckout()?.warehouse;
+    const handoff = getWarehouseCheckout();
+    const warehouse = handoff?.warehouse;
+    const revision = handoff?.validation?.revision;
+    const preferencesLoaded =
+        !freightEndpoint() ||
+        (!!loadedPreferences &&
+            loadedPreferences.cartId === checkout?.id &&
+            loadedPreferences.cartId === handoff?.cartId &&
+            loadedPreferences.revision === revision);
     const addressDuringFreightRefresh =
         transition && transition.cartId === checkout?.id ? transition.shippingAddress : undefined;
     const warehouseShipping = useMemo(
@@ -137,6 +147,7 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
             !warehouse ||
             !cart ||
             !checkout ||
+            !preferencesLoaded ||
             switching ||
             addressBusy ||
             warehouseSubmissionInProgress() ||
@@ -254,9 +265,11 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
     const freightEditor = (
         <FreightDelivery
             busy={switching || addressBusy}
+            key={JSON.stringify([checkout?.id, handoff?.cartId, revision])}
             onApply={(codes) =>
                 changeFulfillment(isPickup || !warehouse?.allowShipping, true, codes)
             }
+            onPreferencesLoaded={setLoadedPreferences}
             onReady={() => setFreightReady(true)}
             onUnready={() => setFreightReady(false)}
             pickup={isPickup || !warehouse?.allowShipping}
@@ -280,7 +293,7 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
     const fulfillmentChoice = warehouse && (
         <>
             <WarehouseFulfillmentOptions
-                busy={switching || addressBusy}
+                busy={!preferencesLoaded || switching || addressBusy}
                 onChange={changeFulfillment}
                 pickup={isPickup}
                 shippingPrice={
