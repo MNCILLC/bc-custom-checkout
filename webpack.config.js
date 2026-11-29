@@ -3,7 +3,7 @@ const EventEmitter = require('events');
 const { copyFileSync, writeFileSync } = require('fs');
 const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const { join } = require('path');
-const { DefinePlugin } = require('webpack');
+const { Compilation, DefinePlugin } = require('webpack');
 const WebpackAssetsManifest = require('webpack-assets-manifest');
 const { SubresourceIntegrityPlugin } = require('webpack-subresource-integrity');
 
@@ -28,6 +28,30 @@ const PRELOAD_ASSETS = ['billing', 'shipping', 'payment'];
 const DEV_SERVER_PORT = 8080;
 
 const eventEmitter = new EventEmitter();
+
+// webpack-subresource-integrity 5 stores the last asset digest for each chunk ID.
+// Its script loader needs the JavaScript digest even when the chunk also contains CSS.
+function orderAssetsForScriptIntegrity(compiler) {
+    const name = 'CheckoutScriptIntegrity';
+
+    compiler.hooks.thisCompilation.tap(name, (compilation) => {
+        compilation.hooks.processAssets.tap(
+            { name, stage: Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE_INLINE - 1 },
+            () => {
+                for (const { files } of compilation.chunks) {
+                    if (files.size < 2) continue;
+
+                    const script = Array.from(files).find((file) => file.endsWith('.js'));
+
+                    if (script) {
+                        files.delete(script);
+                        files.add(script);
+                    }
+                }
+            },
+        );
+    });
+}
 
 function appConfig(options, argv) {
     const warehouseDeployment = getWarehouseDeployment();
@@ -174,6 +198,7 @@ function appConfig(options, argv) {
                         JSON.stringify(warehouseDeployment.stores),
                     ),
                 }),
+                isProduction && orderAssetsForScriptIntegrity,
                 new SubresourceIntegrityPlugin({
                     hashFuncNames: ['sha256'],
                     enabled: isProduction,
