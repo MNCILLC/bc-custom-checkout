@@ -2,11 +2,12 @@ import { type CheckoutService } from '@bigcommerce/checkout-sdk';
 import { act, renderHook } from '@testing-library/react';
 
 import { getPaymentMethod } from '../payment/payment-methods.mock';
-import useTestProviderFields from '../payment/useTestProviderFields';
+import useHostedPaymentFields from '../payment/useHostedPaymentFields';
 
 import { acceptCheckTestAuthorization } from './checkTest';
 import type { WarehouseCheckoutConfig } from './config';
 import { getWarehouseDeployment } from './deployment';
+import { type PaymentGrant } from './paymentAuthorization';
 import { submissionNeedsReview } from './recovery';
 import { submitWithWarehouseValidation } from './submission';
 import { beginTestPaymentAttempt } from './testPayment';
@@ -35,6 +36,7 @@ const checkGrant = () => ({
     expiresAt: Math.floor(Date.now() / 1000) + 600,
 });
 let offerCheck = false;
+let directCardGrant: PaymentGrant | undefined;
 let granted = true;
 let claimed = false;
 let claimCalls = 0;
@@ -111,6 +113,7 @@ beforeEach(() => {
         shouldSaveInstrument: false,
     };
     offerCheck = false;
+    directCardGrant = undefined;
     granted = true;
     claimed = false;
     claimCalls = 0;
@@ -121,7 +124,7 @@ beforeEach(() => {
     global.fetch = jest.fn(async (_url, options) => {
         const body = JSON.parse(options?.body as string);
 
-        if (body.testProvider || body.checkTest) {
+        if (body.testProvider || body.checkTest || body.payment) {
             claimCalls++;
             if (claimed)
                 return {
@@ -141,6 +144,8 @@ beforeEach(() => {
                 revision: config.validation.revision,
                 warehouse: config.warehouse,
                 submission: body.submission,
+                ...(directCardGrant ? { paymentAuthorizations: [directCardGrant] } : {}),
+                ...(body.payment ? { paymentClaimed: true } : {}),
                 ...(granted ? { testProviderAuthorization: grant() } : {}),
                 ...(offerCheck ? { checkTestAuthorization: checkGrant() } : {}),
                 ...(body.checkTest ? { checkTestClaimed: true } : {}),
@@ -365,19 +370,51 @@ it('default build remains preview-only even with a server grant', async () => {
     expect(execute).not.toHaveBeenCalled();
     expect(claimCalls).toBe(0);
 });
-it.each(['complete', 'reject'])(
-    'retains the submitting form until the SDK settles: %s',
-    async (outcome) => {
-        const method = { ...getPaymentMethod(), id: 'bigpaypay', gateway: undefined };
+
+const hostedCardSubmissionOutcomes = [
+    ['bigpaypay', 'complete'],
+    ['bigpaypay', 'reject'],
+    ['bigcommerce_payments_creditcards', 'complete'],
+    ['bigcommerce_payments_creditcards', 'reject'],
+];
+
+it.each(hostedCardSubmissionOutcomes)(
+    'retains the submitting %s form until the SDK settles: %s',
+    async (methodId, outcome) => {
+        const method = { ...getPaymentMethod(), id: methodId, gateway: undefined };
+
+        if (methodId === 'bigcommerce_payments_creditcards') {
+            const store = getWarehouseDeployment().stores[0];
+
+            deployment.mockReturnValue({
+                mode: 'staging',
+                stores: [{ ...store, allowDirectStandardCard: true }],
+            });
+            directCardGrant = {
+                version: 1,
+                methodId,
+                gatewayId: null,
+                token: 'direct-card',
+                expiresAt: Math.floor(Date.now() / 1000) + 600,
+                allowSubmission: true,
+            };
+            granted = false;
+            choice.methodId = choice.selectedMethodId = methodId;
+            service.loadPaymentMethods = jest.fn().mockResolvedValue({
+                data: { getPaymentMethods: () => [method] },
+            });
+            await validateCurrentWarehouse();
+        }
+
         const useFields = ({ cartId }: { cartId: string }) => {
             const methods = submissionNeedsReview() ? [] : [method];
 
-            return useTestProviderFields(cartId, methods, methods[0]);
+            return useHostedPaymentFields(cartId, methods, methods[0]);
         };
         const initialProps = { cartId: config.cartId };
         const { result, rerender } = renderHook(useFields, { initialProps });
-        const retain = jest.fn((cartId: string) =>
-            result.current.retainTestProviderFields(cartId, method),
+        const retain = jest.fn((cartId: string, selectedId?: string) =>
+            result.current.retainHostedPaymentFields(cartId, selectedId, method),
         );
         const run = () =>
             submitWithWarehouseValidation(

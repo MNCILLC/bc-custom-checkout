@@ -105,7 +105,7 @@ import {
 } from './paymentMethod';
 import { getFilteredPaymentMethodsWithDefault } from './paymentMethodFilters';
 import { type PaymentMethodsRefreshAlertData } from './PaymentMethodsRefreshAlert';
-import useTestProviderFields from './useTestProviderFields';
+import useHostedPaymentFields from './useHostedPaymentFields';
 
 export interface PaymentProps {
     capabilities: Capabilities;
@@ -195,7 +195,7 @@ const Payment = (
     >();
     const [isPriceChangedAlertVisible, setIsPriceChangedAlertVisible] = useState(false);
 
-    const { methods, defaultMethod, retainTestProviderFields } = useTestProviderFields(
+    const { methods, defaultMethod, retainHostedPaymentFields } = useHostedPaymentFields(
         props.cart?.id,
         props.methods,
         props.defaultMethod,
@@ -538,7 +538,8 @@ const Payment = (
                         ),
                     };
                 },
-                (cartId) => retainTestProviderFields(cartId, selectedMethodRef.current),
+                (cartId, methodId) =>
+                    retainHostedPaymentFields(cartId, methodId, selectedMethodRef.current),
             );
         } catch (error) {
             props.onUnhandledError?.(

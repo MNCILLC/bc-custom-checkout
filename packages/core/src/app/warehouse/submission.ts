@@ -57,7 +57,7 @@ export async function submitWithWarehouseValidation<T>(
     prepare: () => Promise<boolean>,
     execute: () => Promise<T>,
     payment?: () => WarehousePaymentSelection,
-    retainTestProviderFields?: (cartId: string) => () => void,
+    retainHostedPaymentFields?: (cartId: string, methodId?: string) => (() => void) | undefined,
 ): Promise<T | undefined> {
     const config = getWarehouseCheckout();
 
@@ -158,10 +158,9 @@ export async function submitWithWarehouseValidation<T>(
                             'This payment method is no longer available for this checkout. Choose another method.',
                         );
 
-                    if (choice?.methodId === 'bigpaypay' && retainTestProviderFields) {
-                        // Recording the attempt immediately makes recovery hide payment methods.
-                        releaseFields = retainTestProviderFields(config.cartId);
-                    }
+                    // Recovery hides payment methods when the claim starts. The SDK still needs
+                    // the submitting card's original iframes until its order attempt settles.
+                    releaseFields = retainHostedPaymentFields?.(config.cartId, choice?.methodId);
 
                     const claim = beginTestPaymentAttempt(choice);
 
