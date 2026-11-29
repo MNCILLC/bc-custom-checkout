@@ -1,7 +1,15 @@
 import { type CardInstrument, type LegacyHostedFormOptions } from '@bigcommerce/checkout-sdk';
 import { createBigCommercePaymentsCreditCardsPaymentStrategy } from '@bigcommerce/checkout-sdk/integrations/bigcommerce-payments';
 import { compact, forIn } from 'lodash';
-import React, { type FunctionComponent, type ReactNode, useCallback, useState } from 'react';
+import React, {
+    type FunctionComponent,
+    type ReactNode,
+    useCallback,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
+import { ValidationError } from 'yup';
 
 import {
     CreditCardPaymentMethodComponent,
@@ -38,6 +46,29 @@ const BigCommercePaymentsCreditCardsPaymentMethod: FunctionComponent<PaymentMeth
 
     const [focusedFieldType, setFocusedFieldType] = useState<string>();
     const [isLoading, setIsLoading] = useState<boolean>(true);
+    const currentFields = useRef<{ invalidField: string | null }>({ invalidField: 'cardNumber' });
+
+    // Untouched hosted fields have no Formik errors. Require the mounted provider form
+    // to confirm validity before Formik can start a warehouse claim.
+    const cardValidationSchema = useMemo(
+        () =>
+            getHostedCreditCardValidationSchema({ language }).test({
+                name: 'hosted-card-ready',
+                test: () => {
+                    const { invalidField } = currentFields.current;
+
+                    return (
+                        invalidField === null ||
+                        new ValidationError(
+                            language.translate('payment.errors.card_error'),
+                            undefined,
+                            `hostedForm.errors.${invalidField}`,
+                        )
+                    );
+                },
+            }),
+        [language],
+    );
 
     const { setFieldTouched, setFieldValue, setSubmitted, submitForm } = paymentForm;
     const isInstrumentCardCodeRequiredProp = isInstrumentCardCodeRequiredSelector(checkoutState);
@@ -60,6 +91,10 @@ const BigCommercePaymentsCreditCardsPaymentMethod: FunctionComponent<PaymentMeth
         selectedInstrument?: CardInstrument,
     ) => Promise<LegacyHostedFormOptions> = useCallback(
         async (selectedInstrument) => {
+            const fields: typeof currentFields.current = { invalidField: 'cardNumber' };
+
+            currentFields.current = fields;
+
             const styleProps = ['color', 'fontFamily', 'fontSize', 'fontWeight'];
 
             const isInstrumentCardNumberRequired = selectedInstrument
@@ -175,14 +210,18 @@ const BigCommercePaymentsCreditCardsPaymentMethod: FunctionComponent<PaymentMeth
                 onFocus: ({ fieldType }) => {
                     setFocusedFieldType(fieldType);
                 },
-                onValidate: ({ errors = {} }) => {
+                onValidate: ({ errors = {}, isValid }) => {
+                    if (fields !== currentFields.current) return;
+
+                    fields.invalidField = isValid
+                        ? null
+                        : (Object.entries(errors).find(([, issues]) => issues?.length)?.[0] ??
+                          'cardNumber');
+
                     forIn(errors, (fieldErrors, fieldType) => {
                         const errorKey = `hostedForm.errors.${fieldType}`;
 
-                        setFieldValue(
-                            errorKey,
-                            fieldErrors && fieldErrors[0].type ? fieldErrors[0].type : '',
-                        );
+                        setFieldValue(errorKey, fieldErrors?.[0]?.type ?? '');
 
                         if (fieldErrors && fieldErrors[0]) {
                             setFieldTouched(errorKey);
@@ -292,7 +331,7 @@ const BigCommercePaymentsCreditCardsPaymentMethod: FunctionComponent<PaymentMeth
                         focusedFieldType={focusedFieldType}
                     />
                 }
-                cardValidationSchema={getHostedCreditCardValidationSchema({ language })}
+                cardValidationSchema={cardValidationSchema}
                 deinitializePayment={checkoutService.deinitializePayment}
                 getHostedFormOptions={getHostedFormOptions}
                 getStoredCardValidationFieldset={getHostedStoredCardValidationFieldset}

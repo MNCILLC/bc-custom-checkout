@@ -378,6 +378,32 @@ describe('BigCommercePaymentsCreditCardPaymentMethod', () => {
         expect(paymentForm.setValidationSchema).toHaveBeenCalled();
     });
 
+    it('requires validity from the current hosted card fields before submitting', async () => {
+        const hostedMethod = { ...method, config: { ...method.config, isHostedFormEnabled: true } };
+
+        render(<PaymentMethodTest {...defaultProps} method={hostedMethod} />);
+
+        await waitFor(() => expect(checkoutService.initializePayment).toHaveBeenCalled());
+
+        const [[, schema]] = (paymentForm.setValidationSchema as jest.Mock).mock.calls;
+        const [[options]] = (checkoutService.initializePayment as jest.Mock).mock.calls;
+        const form = options.bigcommerce_payments_creditcards.form;
+        const values = { hostedForm: { errors: {} } };
+
+        await expect(schema.validate(values)).rejects.toMatchObject({
+            path: 'hostedForm.errors.cardNumber',
+        });
+        form.onValidate({ isValid: true });
+        await expect(schema.isValid(values)).resolves.toBe(true);
+        form.onValidate({
+            isValid: false,
+            errors: { cardExpiry: [{ type: 'invalid_card_expiry' }] },
+        });
+        await expect(schema.validate(values)).rejects.toMatchObject({
+            path: 'hostedForm.errors.cardExpiry',
+        });
+    });
+
     it('deinitializes payment method when component unmounts', () => {
         const { unmount } = render(<PaymentMethodTest {...defaultProps} />);
 
