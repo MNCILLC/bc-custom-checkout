@@ -14,7 +14,10 @@ import {
     saveFreightPreferences,
 } from './freight';
 
-jest.mock('./config', () => ({ getWarehouseCheckout: jest.fn() }));
+jest.mock('./config', () => ({
+    ...jest.requireActual('./config'),
+    getWarehouseCheckout: jest.fn(),
+}));
 jest.mock('./deployment', () => ({ getWarehouseDeployment: jest.fn() }));
 
 const originalFetch = global.fetch;

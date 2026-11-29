@@ -1,5 +1,7 @@
 import type { CheckoutService } from '@bigcommerce/checkout-sdk';
 
+import isWarehousePickup from '../shipping/isWarehousePickup';
+
 import { getWarehouseCheckout } from './config';
 import { getWarehouseDeployment } from './deployment';
 import { setShippingQuoteStatus } from './shippingQuoteState';
@@ -226,7 +228,7 @@ export async function assertFreightReady(service: CheckoutService) {
 
     const current = await request();
     const consignments = service.getState().data.getConsignments() || [];
-    const pickup = consignments.length === 1 && !!consignments[0].selectedPickupOption;
+    const pickup = isWarehousePickup(consignments);
 
     if (
         approved !== reviewed ||

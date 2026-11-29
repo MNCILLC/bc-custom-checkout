@@ -111,6 +111,10 @@ export async function submitWithWarehouseValidation<T>(
             await assertFreightReady(service);
             await validateCurrentWarehouse(undefined, submissionSnapshot(service));
 
+            // The refreshed validator may have withdrawn its confirmation of an in-store rate.
+            if (!warehouseConsignmentsValid(service.getState().data.getConsignments() || []))
+                throw new Error('Select a delivery option for your warehouse before continuing.');
+
             const cartLimitMessage = getCartLimitMessage();
 
             if (cartLimitMessage) throw new Error(cartLimitMessage);

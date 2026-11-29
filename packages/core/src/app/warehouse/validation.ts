@@ -1,5 +1,10 @@
 import { acceptCheckTestAuthorization, type CheckTestAuthorization } from './checkTest';
-import { getWarehouseCheckout, validateWarehouseCheckout } from './config';
+import {
+    acceptVerifiedInStorePickup,
+    getWarehouseCheckout,
+    validateWarehouseCheckout,
+    type VerifiedInStorePickup,
+} from './config';
 import { WarehouseInventoryConflict } from './initialization';
 import {
     acceptPaymentGrants,
@@ -94,6 +99,7 @@ export async function validateCurrentWarehouse(
             cartId: string;
             revision: string;
             warehouse: typeof config.warehouse;
+            verifiedInStorePickup?: VerifiedInStorePickup;
             message?: string;
             submission?: SubmissionSnapshot;
             checkTestAuthorization?: CheckTestAuthorization;
@@ -172,6 +178,7 @@ export async function validateCurrentWarehouse(
 
         validateWarehouseCheckout(verified, config.cartId);
         // Fulfillment policy is supplied by the authenticated server response.
+        acceptVerifiedInStorePickup(verified, result.verifiedInStorePickup);
         window.warehouseCheckout = verified;
         acceptPaymentGrants(result.paymentAuthorizations);
         acceptCheckTestAuthorization(result.checkTestAuthorization);

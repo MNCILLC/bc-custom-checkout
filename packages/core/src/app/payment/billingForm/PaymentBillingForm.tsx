@@ -36,6 +36,7 @@ import StaticBillingAddress from '../../billing/StaticBillingAddress';
 import { OrderComments } from '../../orderComments';
 import { getShippableItemsCount } from '../../shipping';
 import BillingSameAsShippingField from '../../shipping/BillingSameAsShippingField';
+import { isVerifiedInStorePickup } from '../../warehouse/config';
 import PaymentContext from '../PaymentContext';
 
 import { getConsignmentAddressOptions } from './getConsignmentAddressOptions';
@@ -151,7 +152,9 @@ const PaymentBillingFormComponent = ({
     const hasShippableItems = getShippableItemsCount(cart) > 0;
     const shouldShowOrderComments = enableOrderComments && !hasShippableItems;
     const shouldShowSaveAddress = !hideSaveToAddressBookCheck && !isGuest;
-    const hasPickup = consignments?.some((consignment) => !!consignment.selectedPickupOption);
+    const hasPickup = consignments?.some(
+        (consignment) => !!consignment.selectedPickupOption || isVerifiedInStorePickup(consignment),
+    );
     const shouldShowBillingSameAsShipping =
         !hasPickup &&
         !shouldRenderStaticAddress &&

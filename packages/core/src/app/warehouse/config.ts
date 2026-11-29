@@ -103,6 +103,82 @@ export function validateWarehouseCheckout(value: WarehouseCheckoutConfig, cartId
     }
 }
 
+export interface VerifiedInStorePickup {
+    cartId: string;
+    locationId: number;
+    consignmentId: string;
+    optionId: string;
+    description: string;
+    lineItemIds: string[];
+    address: Pick<
+        Consignment['shippingAddress'],
+        'address1' | 'address2' | 'city' | 'stateOrProvinceCode' | 'postalCode' | 'countryCode'
+    >;
+}
+
+// Only an authenticated validation response can supply this confirmation. Bootstrap data and
+// subsequent handoffs cannot inherit it. Each successful validation replaces the config object.
+const inStorePickups = new WeakMap<WarehouseCheckoutConfig, VerifiedInStorePickup>();
+
+export function acceptVerifiedInStorePickup(
+    config: WarehouseCheckoutConfig,
+    pickup?: VerifiedInStorePickup,
+) {
+    if (pickup) inStorePickups.set(config, pickup);
+}
+
+function addressPart(value: unknown) {
+    return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').toLowerCase() : '';
+}
+
+export function isVerifiedInStorePickup(consignment: Consignment): boolean {
+    const option = consignment.selectedShippingOption;
+
+    if (consignment.selectedPickupOption || option?.type !== 'shipping_pickupinstore') return false;
+
+    const config = getWarehouseCheckout();
+    const pickup = config && inStorePickups.get(config);
+    const destination = consignment.shippingAddress;
+
+    if (
+        !config ||
+        !pickup ||
+        pickup.cartId !== config.cartId ||
+        pickup.locationId !== config.warehouse.locationId ||
+        !pickup.consignmentId ||
+        pickup.consignmentId !== consignment.id ||
+        !pickup.optionId ||
+        pickup.optionId !== option.id ||
+        !pickup.description ||
+        pickup.description !== option.description ||
+        option.cost !== 0 ||
+        (option.costAfterDiscount != null && option.costAfterDiscount !== 0) ||
+        consignment.shippingCost !== 0 ||
+        !pickup.address ||
+        !destination ||
+        !Array.isArray(pickup.lineItemIds) ||
+        !pickup.lineItemIds.length ||
+        !Array.isArray(consignment.lineItemIds) ||
+        pickup.lineItemIds.length !== consignment.lineItemIds.length
+    )
+        return false;
+
+    const lines = new Set(consignment.lineItemIds);
+    const keys = ['address1', 'city', 'stateOrProvinceCode', 'postalCode', 'countryCode'] as const;
+
+    return (
+        lines.size === pickup.lineItemIds.length &&
+        new Set(pickup.lineItemIds).size === lines.size &&
+        pickup.lineItemIds.every((id) => !!id && lines.has(id)) &&
+        keys.every(
+            (key) =>
+                !!addressPart(pickup.address[key]) &&
+                addressPart(pickup.address[key]) === addressPart(destination[key]),
+        ) &&
+        addressPart(pickup.address.address2) === addressPart(destination.address2)
+    );
+}
+
 export function warehouseConsignmentsValid(consignments: Consignment[]): boolean {
     const config = getWarehouseCheckout();
 
@@ -111,11 +187,15 @@ export function warehouseConsignmentsValid(consignments: Consignment[]): boolean
 
     const consignment = consignments[0];
 
+    if (
+        inStorePickups.has(config) ||
+        consignment.selectedShippingOption?.type === 'shipping_pickupinstore'
+    )
+        return isVerifiedInStorePickup(consignment);
+
     return consignment.selectedPickupOption
         ? consignment.selectedPickupOption.pickupMethodId === config.warehouse.pickupMethodId
-        : config.warehouse.allowShipping &&
-              !!consignment.selectedShippingOption &&
-              consignment.selectedShippingOption.type !== 'shipping_pickupinstore';
+        : config.warehouse.allowShipping && !!consignment.selectedShippingOption;
 }
 
 export function warehouseShippingOptions(options?: ShippingOption[]): ShippingOption[] | undefined {

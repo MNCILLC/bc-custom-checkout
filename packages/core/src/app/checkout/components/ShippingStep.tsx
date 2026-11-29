@@ -10,7 +10,11 @@ import { ShopperCurrency } from '../../currency';
 import { type ShippingProps, ShippingSummary } from '../../shipping';
 import isWarehousePickup from '../../shipping/isWarehousePickup';
 import { shouldShowMultiShippingToggle } from '../../shipping/utils';
-import { getWarehouseCheckout } from '../../warehouse/config';
+import {
+    getWarehouseCheckout,
+    isVerifiedInStorePickup,
+    warehouseConsignmentsValid,
+} from '../../warehouse/config';
 import {
     approveFreightPreferences,
     freightEndpoint,
@@ -104,10 +108,7 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
         [switching],
     );
 
-    const matchingPickup =
-        isPickup &&
-        (!warehouse ||
-            consignments[0].selectedPickupOption?.pickupMethodId === warehouse.pickupMethodId);
+    const matchingPickup = isPickup && warehouseConsignmentsValid(consignments);
 
     const resumePickup = matchingPickup && hasRestoredPickupReview(consignments[0].id);
 
@@ -144,7 +145,9 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
             return false;
         }
 
-        const shipping = consignments.find((consignment) => !consignment.selectedPickupOption);
+        const shipping = !isPickup
+            ? consignments.find((consignment) => !consignment.selectedPickupOption)
+            : undefined;
 
         // The SDK briefly drops the address between deleting and recreating the consignment.
         setTransition({
@@ -164,6 +167,23 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
         try {
             await validateCurrentWarehouse(pickup ? 'pickup' : 'shipping');
             await saveFreightPreferences(pickup, codes);
+
+            if (
+                pickup &&
+                matchingPickup &&
+                consignments[0].selectedShippingOption?.type === 'shipping_pickupinstore'
+            ) {
+                const refreshed = checkoutService.getState().data.getConsignments() || [];
+
+                if (refreshed.length !== 1 || !isVerifiedInStorePickup(refreshed[0]))
+                    throw new Error(
+                        'Pickup changed. Review your pickup location before continuing.',
+                    );
+                await approveFreightPreferences();
+                setFreightReady(true);
+
+                return true;
+            }
 
             const cacheKey = `warehouse-preview-address:${checkout.id}`;
 
