@@ -146,6 +146,13 @@ function eligibleGrants(use: 'form' | 'submission'): PaymentGrant[] | undefined 
     return accepted.grants.filter((grant) => {
         if (grant.expiresAt <= Math.floor(Date.now() / 1000)) return false;
 
+        if (store.allowDirectStandardCard)
+            return (
+                grant.methodId === PaymentMethodId.BigCommercePaymentsCreditCards &&
+                grant.gatewayId === null &&
+                grant.allowSubmission === true
+            );
+
         if (grant.methodId === PaymentMethodId.BigCommercePaymentsCreditCards) {
             if (grant.gatewayId !== null) return false;
             if (deployment.mode === 'staging')
@@ -229,7 +236,7 @@ export function paymentMethodWarning(methodId?: string, gatewayId?: string) {
         const { stores } = getWarehouseDeployment();
         const store = stores.find((entry) => entry.checkoutOrigin === window.location.origin);
 
-        if (store?.allowCheckTest || store?.allowTestProvider)
+        if (store?.allowDirectStandardCard || store?.allowCheckTest || store?.allowTestProvider)
             return 'payment.no_available_payment_methods_text';
     } catch {
         // The warehouse gate handles invalid or expired handoffs. Keep the action disabled.

@@ -351,3 +351,24 @@ it('allows an individual staging payment opt-in independently', () => {
             readWarehouseDeployment('staging', JSON.stringify([{ ...stores[0], ...config }])),
         ).toThrow();
 });
+
+it('scopes the optional Direct standard card to the Direct checkout and validator', () => {
+    const entry = {
+        checkoutOrigin: 'https://checkout.buycowboy.com',
+        validationEndpoint: 'https://buycowboy.com/api/warehouse/validate',
+    };
+    const read = (extra: object) =>
+        readWarehouseDeployment('staging', JSON.stringify([{ ...entry, ...extra }])).stores[0];
+
+    expect(read({}).allowDirectStandardCard).toBeUndefined();
+    expect(read({ allowDirectStandardCard: true }).allowDirectStandardCard).toBe(true);
+
+    for (const other of [
+        { checkoutOrigin: 'https://elsewhere.example' },
+        { validationEndpoint: 'https://elsewhere.example/api/warehouse/validate' },
+        { allowTestProvider: true },
+        { allowCheckTest: true },
+    ]) {
+        expect(() => read({ allowDirectStandardCard: true, ...other })).toThrow();
+    }
+});

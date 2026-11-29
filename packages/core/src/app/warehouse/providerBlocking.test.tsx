@@ -326,6 +326,43 @@ it('requires both hosted card opt-ins and excludes wallets and other gateways fr
     }
 });
 
+it('requires the Direct loader switch and a submission grant for the standard card only', () => {
+    const store = deployment.getWarehouseDeployment().stores[0];
+    const methodId = 'bigcommerce_payments_creditcards';
+    const grant = {
+        version: 1 as const,
+        methodId,
+        gatewayId: null,
+        token: 'direct-grant',
+        expiresAt: 9999999999,
+        allowSubmission: true,
+    };
+    const configure = jest.mocked(deployment.getWarehouseDeployment);
+
+    try {
+        configure.mockReturnValue({ mode: 'staging', stores: [store] });
+        acceptPaymentGrants([grant]);
+        expect(paymentGrants()).toEqual([]);
+        configure.mockReturnValue({
+            mode: 'staging',
+            stores: [{ ...store, allowDirectStandardCard: true }],
+        });
+        acceptPaymentGrants([{ ...grant, allowSubmission: false }]);
+        expect(isPaymentProviderAllowed(methodId, 'payment')).toBe(false);
+        acceptPaymentGrants([
+            grant,
+            { ...grant, gatewayId: 'other' },
+            { ...grant, methodId: 'bigcommerce_payments_venmo' },
+        ]);
+        expect(paymentGrants()).toEqual([grant]);
+        expect(isPaymentProviderAllowed(methodId, 'payment')).toBe(true);
+        expect(isPaymentProviderAllowed(methodId, 'express')).toBe(false);
+        expect(isPaymentProviderAllowed('bigcommerce_payments_venmo', 'payment')).toBe(false);
+    } finally {
+        acceptPaymentGrants(undefined);
+    }
+});
+
 it('allows a local claim only for the explicitly selected standard card and exact grant', () => {
     const pair = { methodId: 'bigcommerce_payments_creditcards', gatewayId: null } as const;
     const grant = { ...pair, version: 1 as const, token: 'card-grant', expiresAt: 9999999999 };

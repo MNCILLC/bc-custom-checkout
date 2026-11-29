@@ -5,6 +5,7 @@ export interface WarehouseDeployment {
         oneClickEnabled?: boolean;
         currentCustomerClientId?: string;
         handoffEndpoint?: string;
+        allowDirectStandardCard?: boolean;
         allowCheckTest?: boolean;
         allowHostedSandboxCheck?: boolean;
         allowHostedSandboxCardPreview?: boolean;

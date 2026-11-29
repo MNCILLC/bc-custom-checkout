@@ -105,6 +105,34 @@ function readWarehouseDeployment(mode = 'off', encodedStores = '[]') {
             )
                 throw new Error('Choose one test payment opt-in');
 
+            if (
+                store.allowDirectStandardCard !== undefined &&
+                typeof store.allowDirectStandardCard !== 'boolean'
+            )
+                throw new Error('Invalid Direct card opt-in');
+
+            if (store.allowDirectStandardCard) {
+                const validators =
+                    mode === 'development'
+                        ? ['http://localhost:3000/api/warehouse/validate']
+                        : [
+                              'https://buycowboy.com/api/warehouse/validate',
+                              'https://www.buycowboy.com/api/warehouse/validate',
+                          ];
+
+                if (
+                    store.checkoutOrigin !== 'https://checkout.buycowboy.com' ||
+                    !validators.includes(store.validationEndpoint) ||
+                    store.localCardPreview ||
+                    store.allowTestProvider ||
+                    store.allowCheckTest ||
+                    hostedPaymentOptions.includes(true)
+                )
+                    throw new Error(
+                        'Direct cards require the Direct checkout and a dedicated validator configuration',
+                    );
+            }
+
             const preview = store.localCardPreview;
 
             if (preview !== undefined) {
@@ -141,6 +169,7 @@ function readWarehouseDeployment(mode = 'off', encodedStores = '[]') {
                           },
                       }
                     : {}),
+                ...(store.allowDirectStandardCard === true ? { allowDirectStandardCard: true } : {}),
                 ...(store.allowTestProvider === true ? { allowTestProvider: true } : {}),
                 ...(store.allowHostedSandboxCheck === true
                     ? { allowHostedSandboxCheck: true }
