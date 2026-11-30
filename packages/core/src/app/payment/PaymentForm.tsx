@@ -32,6 +32,11 @@ import { getTranslateAddressError } from '../address';
 import { isFloatingLabelEnabled } from '../common/utility';
 import { getOrderExtraFieldsValidationSchema } from '../formFields';
 import { TermsConditions } from '../termsConditions';
+import {
+    cardBillingKey,
+    usesDirectStandardCard,
+    VerifiedCardBillingContext,
+} from '../warehouse/directCardBilling';
 
 import AdditionalPaymentField from './AdditionalPaymentField';
 import { PaymentBillingBlock } from './billingForm';
@@ -163,7 +168,18 @@ const PaymentForm: FunctionComponent<
         );
     }, [selectedMethod]);
 
-    const { selectedState: config } = useCheckout(({ data }) => data.getConfig());
+    const directCard = usesDirectStandardCard() && isPaymentDataRequired();
+    const verifiedBilling = useContext(VerifiedCardBillingContext);
+    const {
+        selectedState: { config, billing, savingBilling },
+    } = useCheckout(({ data, statuses }) => ({
+        config: data.getConfig(),
+        billing: directCard ? cardBillingKey(data.getCheckout()) : undefined,
+        savingBilling: directCard && statuses.isUpdatingBillingAddress(),
+    }));
+    const awaitingBilling =
+        directCard &&
+        (!billing || billing !== verifiedBilling || savingBilling || !!isReloadingPaymentMethods);
     const { enhancedThemeV1 } = useThemeContext();
     const {
         payment: { invoicePaymentComment },
@@ -173,9 +189,11 @@ const PaymentForm: FunctionComponent<
         ? isFloatingLabelEnabled(checkoutSettings)
         : false;
     const poMethodDisabledReason = usePoMethodDisabledReason(selectedMethod);
-    const isSubmitDisabled = shouldDisableSubmit || Boolean(poMethodDisabledReason);
+    const missingMethods = isPaymentDataRequired() && isEmpty(methods);
+    const isSubmitDisabled =
+        shouldDisableSubmit || Boolean(poMethodDisabledReason) || awaitingBilling || missingMethods;
     const hideSubmitPaymentButton =
-        shouldHidePaymentSubmitButton || (isPaymentDataRequired() && isEmpty(methods));
+        shouldHidePaymentSubmitButton || (!directCard && missingMethods);
 
     const methodListRef = useRef<HTMLDivElement>(null);
     // A postal code or state save can reload methods while the shopper is still filling
@@ -232,6 +250,7 @@ const PaymentForm: FunctionComponent<
             </div>
 
             {isEmpty(methods) &&
+                !awaitingBilling &&
                 (isPaymentDataRequired() ? (
                     <NoPaymentMethods
                         message={
@@ -312,6 +331,7 @@ const PaymentForm: FunctionComponent<
                 ) : (
                     <PaymentSubmitButton
                         brandName={brandName}
+                        hideMethodWarning={awaitingBilling || missingMethods}
                         initialisationStrategyType={
                             selectedMethod && selectedMethod.initializationStrategy?.type
                         }

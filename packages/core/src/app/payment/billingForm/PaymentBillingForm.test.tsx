@@ -28,6 +28,7 @@ import { getCheckout } from '../../checkout/checkouts.mock';
 import { getStoreConfig } from '../../config/config.mock';
 import { getCustomer, getGuestCustomer } from '../../customer/customers.mock';
 import { getConsignment } from '../../shipping/consignment.mock';
+import * as directCardBilling from '../../warehouse/directCardBilling';
 import PaymentContext, { type EnsureBillingAddressSaved } from '../PaymentContext';
 
 import { PaymentBillingForm, type PaymentBillingFormProps } from './PaymentBillingForm';
@@ -360,6 +361,24 @@ describe('PaymentBillingForm', () => {
 
         await expect(capturedEnsureBillingAddressSaved?.()).resolves.toBe(true);
         expect(onPersist).toHaveBeenCalled();
+    });
+
+    it('can save a manually entered Direct address before a payment method is available', async () => {
+        const direct = jest
+            .spyOn(directCardBilling, 'usesDirectStandardCard')
+            .mockReturnValue(true);
+
+        try {
+            renderForm(defaultProps);
+
+            const save = await screen.findByRole('button', { name: 'Save address' });
+
+            expect(save).toHaveAttribute('type', 'button');
+            fireEvent.click(save);
+            await waitFor(() => expect(onPersist).toHaveBeenCalledTimes(1));
+        } finally {
+            direct.mockRestore();
+        }
     });
 
     it('resolves false and does not persist when the address is invalid', async () => {

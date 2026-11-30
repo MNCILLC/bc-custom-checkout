@@ -347,6 +347,9 @@ it('requires the Direct loader switch and a submission grant for the standard ca
             mode: 'staging',
             stores: [{ ...store, allowDirectStandardCard: true }],
         });
+        acceptPaymentGrants([]);
+        expect(isPaymentProviderAllowed('cheque', 'payment')).toBe(false);
+        expect(isPaymentProviderAllowed('bigpaypay', 'payment')).toBe(false);
         acceptPaymentGrants([{ ...grant, allowSubmission: false }]);
         expect(isPaymentProviderAllowed(methodId, 'payment')).toBe(false);
         acceptPaymentGrants([
@@ -355,6 +358,8 @@ it('requires the Direct loader switch and a submission grant for the standard ca
             { ...grant, methodId: 'bigcommerce_payments_venmo' },
         ]);
         expect(paymentGrants()).toEqual([grant]);
+        expect(isPaymentProviderAllowed('cheque', 'payment')).toBe(false);
+        expect(isPaymentProviderAllowed('bigpaypay', 'payment')).toBe(false);
         expect(isPaymentProviderAllowed(methodId, 'payment')).toBe(true);
         expect(isPaymentProviderAllowed(methodId, 'express')).toBe(false);
         expect(isPaymentProviderAllowed('bigcommerce_payments_venmo', 'payment')).toBe(false);

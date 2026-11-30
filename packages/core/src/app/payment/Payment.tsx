@@ -50,6 +50,7 @@ import React, {
     useEffect,
     useRef,
     useState,
+    useSyncExternalStore,
 } from 'react';
 import { type ObjectSchema } from 'yup';
 
@@ -65,7 +66,9 @@ import { ErrorLevelType, type ErrorLogger } from '@bigcommerce/checkout/error-ha
 import { withLanguage, type WithLanguageProps } from '@bigcommerce/checkout/locale';
 import {
     isGooglePayHandleUnsuccessful3dsCheckExperimentOn,
+    isPaymentProviderAllowed,
     type PaymentFormValues,
+    PaymentMethodId,
 } from '@bigcommerce/checkout/payment-integration-api';
 import { ChecklistSkeleton, LoadingOverlay } from '@bigcommerce/checkout/ui';
 import { B2BSessionStorage } from '@bigcommerce/checkout/utility';
@@ -82,6 +85,8 @@ import {
 import { EMPTY_ARRAY } from '../common/utility';
 import { TermsConditionsType } from '../termsConditions';
 import { getWarehouseCheckout } from '../warehouse/config';
+import { usesDirectStandardCard } from '../warehouse/directCardBilling';
+import { subscribePaymentGrants } from '../warehouse/paymentAuthorization';
 import { submitWithWarehouseValidation } from '../warehouse/submission';
 
 import {
@@ -1237,4 +1242,19 @@ export function mapToPaymentProps(
     };
 }
 
-export default withAnalytics(withLanguage(withCheckout(mapToPaymentProps)(Payment)));
+const ConnectedPayment = withCheckout(mapToPaymentProps)(Payment);
+
+// Grants can arrive after the SDK's method list. Re-run the existing filter when
+// the standard card becomes available or expires, even if the SDK state is unchanged.
+function PaymentWithGrants(props: React.ComponentProps<typeof ConnectedPayment>) {
+    useSyncExternalStore(
+        subscribePaymentGrants,
+        () =>
+            usesDirectStandardCard() &&
+            isPaymentProviderAllowed(PaymentMethodId.BigCommercePaymentsCreditCards, 'payment'),
+    );
+
+    return <ConnectedPayment {...props} />;
+}
+
+export default withAnalytics(withLanguage(PaymentWithGrants));

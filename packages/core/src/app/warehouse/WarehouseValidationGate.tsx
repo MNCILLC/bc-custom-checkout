@@ -2,6 +2,11 @@ import { type CheckoutService } from '@bigcommerce/checkout-sdk/essential';
 import React, { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { getWarehouseCheckout } from './config';
+import {
+    cardBillingKey,
+    usesDirectStandardCard,
+    VerifiedCardBillingContext,
+} from './directCardBilling';
 import { RECOVERY_EVENT, RECOVERY_MESSAGE, submissionNeedsReview } from './recovery';
 import { backgroundWarehouseChecks, warehouseSubmissionInProgress } from './submissionState';
 import { getCartLimitMessage, subscribeTestProviderEligibility } from './testProvider';
@@ -17,6 +22,7 @@ export default function WarehouseValidationGate({
     const [ready, setReady] = useState(!getWarehouseCheckout());
     const [error, setError] = useState('');
     const [retry, setRetry] = useState(0);
+    const [verifiedCardBilling, setVerifiedCardBilling] = useState<string>();
     const [recovery, setRecovery] = useState(submissionNeedsReview());
     const [submitting, setSubmitting] = useState(warehouseSubmissionInProgress());
     const cartLimitMessage = useSyncExternalStore(
@@ -44,14 +50,19 @@ export default function WarehouseValidationGate({
     useEffect(() => {
         if (!getWarehouseCheckout()) return;
 
+        const directCard = usesDirectStandardCard();
         let active = true;
         let queued = false;
         let debounce: number | undefined;
         let running: Promise<void> | undefined;
         const checkWarehouse = async (refresh: boolean) => {
             const config = getWarehouseCheckout();
+            const billing = directCard
+                ? cardBillingKey(checkoutService.getState().data.getCheckout())
+                : undefined;
 
             await validateCurrentWarehouse();
+            if (active && directCard) setVerifiedCardBilling(billing);
 
             if (active && refresh && config && checkoutService.getState().data.getCheckout()) {
                 await checkoutService.loadCheckout(config.cartId);
@@ -105,6 +116,7 @@ export default function WarehouseValidationGate({
             JSON.stringify({
                 cart: state.data.getCart(),
                 consignments: state.data.getConsignments(),
+                billing: directCard ? cardBillingKey(state.data.getCheckout()) : undefined,
             }),
         );
         const focus = () => {
@@ -166,7 +178,9 @@ export default function WarehouseValidationGate({
                 {...(submitting && recovery ? { inert: '' } : {})}
                 style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
             >
-                {ready && children}
+                <VerifiedCardBillingContext.Provider value={verifiedCardBilling}>
+                    {ready && children}
+                </VerifiedCardBillingContext.Provider>
             </fieldset>
         </>
     );

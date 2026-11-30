@@ -139,6 +139,7 @@ export interface PaymentSubmitButtonProps {
     methodName?: string;
     methodType?: string;
     isDisabled?: boolean;
+    hideMethodWarning?: boolean;
     initialisationStrategyType?: string;
     brandName?: string;
     isComplete?: boolean;
@@ -153,6 +154,7 @@ interface WithCheckoutPaymentSubmitButtonProps {
 const PaymentSubmitButton: FunctionComponent<
     PaymentSubmitButtonProps & WithCheckoutPaymentSubmitButtonProps
 > = ({
+    hideMethodWarning,
     isDisabled,
     isInitializing,
     isSubmitting,
@@ -176,7 +178,7 @@ const PaymentSubmitButton: FunctionComponent<
     const methodWarning = useSyncExternalStore(subscribePaymentGrants, () =>
         isPaymentDataRequired ? paymentMethodWarning(methodId, methodGateway) : undefined,
     );
-    const showMethodWarning = !!methodWarning && !cartLimitMessage;
+    const showMethodWarning = !!methodWarning && !cartLimitMessage && !hideMethodWarning;
     const descriptionId = cartLimitMessage
         ? 'warehouse-line-item-limit'
         : showMethodWarning

@@ -2,6 +2,7 @@ import { setPaymentProviderGuard } from '@bigcommerce/checkout/payment-integrati
 
 import { getWarehouseCheckout, validateWarehouseCheckout } from './config';
 import { getWarehouseDeployment } from './deployment';
+import { usesDirectStandardCard } from './directCardBilling';
 import { hasPaymentFormGrant } from './paymentAuthorization';
 import { assertNoSubmissionRecovery, submissionNeedsReview } from './recovery';
 import { canSubmitTestPayment } from './testPayment';
@@ -23,7 +24,11 @@ export function installPurchaseGuards() {
 
         if (flow === 'payment') {
             // The two native sandbox methods can render in preview-only checkout.
-            if (gatewayId === undefined && (methodId === 'bigpaypay' || methodId === 'cheque')) {
+            if (
+                gatewayId === undefined &&
+                (methodId === 'bigpaypay' || methodId === 'cheque') &&
+                !usesDirectStandardCard()
+            ) {
                 return;
             }
 

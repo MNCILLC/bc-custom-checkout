@@ -22,10 +22,13 @@ import { createLocaleContext } from '@bigcommerce/checkout/locale';
 import { fireEvent, render, screen } from '@bigcommerce/checkout/test-utils';
 import { B2BSessionStorage } from '@bigcommerce/checkout/utility';
 
+import { getBillingAddress, getEmptyBillingAddress } from '../billing/billingAddresses.mock';
 import { getCart } from '../cart/carts.mock';
+import { getCheckout } from '../checkout/checkouts.mock';
 import { createErrorLogger } from '../common/error';
 import { getStoreConfig } from '../config/config.mock';
 import { getCustomer } from '../customer/customers.mock';
+import * as directCardBilling from '../warehouse/directCardBilling';
 
 import { getPaymentMethod } from './payment-methods.mock';
 import PaymentContext, { type PaymentContextProps } from './PaymentContext';
@@ -579,6 +582,44 @@ describe('PaymentForm', () => {
     });
 
     describe('billing-in-payment scaffold (enhancedThemeV1)', () => {
+        it('waits for saved and verified Direct billing before reporting no available methods', () => {
+            enhancedThemeV1 = true;
+
+            const direct = jest
+                .spyOn(directCardBilling, 'usesDirectStandardCard')
+                .mockReturnValue(true);
+            const checkout = getCheckout();
+            const saved = { ...checkout, billingAddress: getBillingAddress() };
+            const getCurrent = jest.spyOn(checkoutState.data, 'getCheckout').mockReturnValue({
+                ...checkout,
+                billingAddress: { ...getEmptyBillingAddress(), countryCode: 'US' },
+            });
+            const form = (verified?: string) => (
+                <directCardBilling.VerifiedCardBillingContext.Provider value={verified}>
+                    <PaymentFormTest {...defaultProps} methods={[]} />
+                </directCardBilling.VerifiedCardBillingContext.Provider>
+            );
+            const unavailable = localeContext.language.translate(
+                'payment.payment_methods_unavailable_error',
+            );
+
+            try {
+                const { rerender } = render(form());
+
+                expect(screen.getByTestId('payment-billing-block')).toBeVisible();
+                expect(screen.queryByText(unavailable)).not.toBeInTheDocument();
+                expect(screen.getByRole('button', { name: /place order/i })).toBeDisabled();
+                getCurrent.mockReturnValue(saved);
+                rerender(form());
+                expect(screen.queryByText(unavailable)).not.toBeInTheDocument();
+                rerender(form(directCardBilling.cardBillingKey(saved)));
+                expect(screen.getByText(unavailable)).toBeVisible();
+                expect(screen.getByRole('button', { name: /place order/i })).toBeDisabled();
+            } finally {
+                direct.mockRestore();
+            }
+        });
+
         it('renders the placeholder billing block when enhancedThemeV1 is enabled', () => {
             enhancedThemeV1 = true;
 

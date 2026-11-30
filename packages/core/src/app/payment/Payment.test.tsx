@@ -53,6 +53,7 @@ import {
 } from '../embeddedCheckout';
 import * as warehouseDeployment from '../warehouse/deployment';
 import { acceptPaymentGrants, paymentGrants } from '../warehouse/paymentAuthorization';
+import { installPurchaseGuards } from '../warehouse/purchaseGuards';
 import * as warehouseSubmission from '../warehouse/submission';
 import { assertTestPayment } from '../warehouse/testPayment';
 import { validateCurrentWarehouse } from '../warehouse/validation';
@@ -296,6 +297,105 @@ describe('Payment step', () => {
 
         expect(screen.getByRole('radio', { name: 'Pay in Store' })).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: 'Cash on Delivery' })).toBeInTheDocument();
+    });
+
+    it('shows only the Direct card when its grant arrives after the SDK method list', async () => {
+        const fixture = {
+            ...checkoutWithShippingAndBilling,
+            consignments: checkoutWithShippingAndBilling.consignments.map((consignment) => ({
+                ...consignment,
+                selectedShippingOption: undefined,
+                selectedPickupOption: { pickupMethodId: 2 },
+            })),
+        };
+        const cardId = 'bigcommerce_payments_creditcards';
+        const endpoint = 'https://warehouse.example/validate';
+        const sdkMethods = [
+            {
+                ...payments[0],
+                id: 'cheque',
+                config: { ...payments[0].config, displayName: 'Check' },
+            },
+            {
+                ...payments[2],
+                id: cardId,
+                config: { ...payments[2].config, displayName: 'Standard card' },
+            },
+        ];
+
+        checkoutService = checkout.use(CheckoutPreset.CheckoutWithShippingAndBilling, {
+            config: enhancedThemeV1Config,
+            checkout: fixture,
+        });
+        checkout.setRequestHandler(
+            http.get('/api/storefront/checkout/*', () => HttpResponse.json(fixture)),
+        );
+        checkout.setRequestHandler(
+            http.get('/api/storefront/payments', () => HttpResponse.json(sdkMethods)),
+        );
+        window.warehouseCheckout = {
+            version: 1,
+            preview: true,
+            cartId: fixture.id,
+            warehouse: {
+                id: 'forney',
+                label: 'Forney',
+                pickupLabel: 'Forney pickup',
+                locationId: 1,
+                pickupMethodId: 2,
+                allowShipping: true,
+            },
+            validation: { endpoint, token: 'synthetic', revision: 'r1', expiresAt: 9999999999 },
+        };
+
+        const deployment = jest
+            .spyOn(warehouseDeployment, 'getWarehouseDeployment')
+            .mockReturnValue({
+                mode: 'staging',
+                stores: [
+                    {
+                        checkoutOrigin: window.location.origin,
+                        validationEndpoint: endpoint,
+                        allowDirectStandardCard: true,
+                    },
+                ],
+            });
+        const removeGuard = installPurchaseGuards();
+        const grant = {
+            version: 1 as const,
+            methodId: cardId,
+            gatewayId: null,
+            expiresAt: 9999999999,
+            token: 'synthetic-grant',
+            allowSubmission: true,
+        };
+
+        try {
+            acceptPaymentGrants([]);
+            render(<CheckoutTest {...defaultProps} />);
+            await screen.findByTestId('payment-billing-block');
+            await waitFor(() =>
+                expect(checkoutService.getState().data.getPaymentMethods()).toHaveLength(2),
+            );
+            expect(screen.queryByRole('radio', { name: /^Check$/i })).not.toBeInTheDocument();
+            expect(screen.queryByRole('radio', { name: /standard card/i })).not.toBeInTheDocument();
+            await act(async () => acceptPaymentGrants([grant]));
+            expect(
+                await screen.findByRole('radio', { name: /standard card/i }),
+            ).toBeInTheDocument();
+            expect(screen.queryByRole('radio', { name: /^Check$/i })).not.toBeInTheDocument();
+            await act(async () => acceptPaymentGrants([]));
+            await waitFor(() =>
+                expect(
+                    screen.queryByRole('radio', { name: /standard card/i }),
+                ).not.toBeInTheDocument(),
+            );
+        } finally {
+            removeGuard?.();
+            acceptPaymentGrants(undefined);
+            deployment.mockRestore();
+            delete window.warehouseCheckout;
+        }
     });
 
     it.each([

@@ -17,7 +17,13 @@ import {
     type WithLanguageProps,
 } from '@bigcommerce/checkout/locale';
 import { usePayPalFastlaneAddress } from '@bigcommerce/checkout/paypal-fastlane-integration';
-import { AddressFormSkeleton, Fieldset, LoadingOverlay } from '@bigcommerce/checkout/ui';
+import {
+    AddressFormSkeleton,
+    Button,
+    ButtonVariant,
+    Fieldset,
+    LoadingOverlay,
+} from '@bigcommerce/checkout/ui';
 
 import {
     AddressForm,
@@ -37,6 +43,7 @@ import { OrderComments } from '../../orderComments';
 import { getShippableItemsCount } from '../../shipping';
 import BillingSameAsShippingField from '../../shipping/BillingSameAsShippingField';
 import { isVerifiedInStorePickup } from '../../warehouse/config';
+import { cardBillingKey, usesDirectStandardCard } from '../../warehouse/directCardBilling';
 import PaymentContext from '../PaymentContext';
 
 import { getConsignmentAddressOptions } from './getConsignmentAddressOptions';
@@ -361,7 +368,7 @@ const PaymentBillingFormComponent = ({
         if (
             TAX_TEXT_FIELDS.includes(name) &&
             relatedTarget instanceof HTMLElement &&
-            !relatedTarget.closest('[type="submit"]')
+            !relatedTarget.closest('[type="submit"], #checkout-save-billing-address')
         ) {
             persistTaxField(name as TaxField, value);
         }
@@ -430,6 +437,26 @@ const PaymentBillingFormComponent = ({
                                         shouldShowSaveAddress={shouldShowSaveAddress}
                                         type={AddressType.Billing}
                                     />
+                                    {usesDirectStandardCard() &&
+                                        !cardBillingKey(
+                                            checkoutService.getState().data.getCheckout(),
+                                        ) && (
+                                            <Button
+                                                disabled={
+                                                    isUpdatingBillingAddress ||
+                                                    isResettingAddress ||
+                                                    isLoading
+                                                }
+                                                id="checkout-save-billing-address"
+                                                onClick={() => {
+                                                    void ensureBillingAddressSaved();
+                                                }}
+                                                type="button"
+                                                variant={ButtonVariant.Secondary}
+                                            >
+                                                <TranslatedString id="address.save_address_action" />
+                                            </Button>
+                                        )}
                                 </div>
                             </AddressFormSkeleton>
                         )}

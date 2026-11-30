@@ -1,8 +1,12 @@
-import type { CheckoutService } from '@bigcommerce/checkout-sdk/essential';
+import type { CheckoutSelectors, CheckoutService } from '@bigcommerce/checkout-sdk/essential';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 
+import { getBillingAddress, getEmptyBillingAddress } from '../billing/billingAddresses.mock';
+import { getCheckout } from '../checkout/checkouts.mock';
+
 import { getWarehouseDeployment } from './deployment';
+import { cardBillingKey, VerifiedCardBillingContext } from './directCardBilling';
 import { submitWithWarehouseValidation } from './submission';
 import { beginTestPaymentAttempt } from './testPayment';
 import { acceptTestProviderAuthorization } from './testProvider';
@@ -75,6 +79,70 @@ function setupPickupCart(cartId: string, allowTestProvider = false) {
 
     return { config, checkout, loadCheckout, service };
 }
+
+it('checks Direct billing changes without waiting for the next inventory poll', async () => {
+    const { config, service } = setupPickupCart('forney-billing');
+
+    jest.mocked(getWarehouseDeployment).mockReturnValue({
+        mode: 'staging',
+        stores: [
+            {
+                checkoutOrigin: window.location.origin,
+                validationEndpoint: config.validation.endpoint,
+                allowDirectStandardCard: true,
+            },
+        ],
+    });
+
+    const current = {
+        ...getCheckout(),
+        id: config.cartId,
+        billingAddress: { ...getEmptyBillingAddress(), countryCode: 'US' },
+    };
+    const data = service.getState().data;
+    const state = { data: { ...data, getCheckout: () => current } } as CheckoutSelectors;
+
+    jest.spyOn(service, 'getState').mockReturnValue(state);
+
+    const subscription = jest.spyOn(service, 'subscribe');
+    const validator = jest.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        Response.json({
+            ...config,
+            revision: config.validation.revision,
+            paymentAuthorizations: [],
+        }),
+    );
+
+    jest.useFakeTimers();
+
+    try {
+        render(
+            <Gate checkoutService={service}>
+                <VerifiedCardBillingContext.Consumer>
+                    {(billing) => (
+                        <span>{billing ? 'Checked billing' : 'Waiting for billing'}</span>
+                    )}
+                </VerifiedCardBillingContext.Consumer>
+            </Gate>,
+        );
+        await screen.findByText('Waiting for billing');
+
+        const [changed, select] = subscription.mock.calls[0];
+        const previous = select(state);
+
+        current.billingAddress = getBillingAddress();
+        expect(cardBillingKey(current)).toBeDefined();
+        expect(select(state)).not.toEqual(previous);
+        act(() => changed(state));
+        expect(screen.getByText('Waiting for billing')).toBeVisible();
+        await act(async () => jest.advanceTimersByTime(350));
+        expect(screen.getByText('Checked billing')).toBeVisible();
+        expect(validator).toHaveBeenCalledTimes(2);
+    } finally {
+        validator.mockRestore();
+        jest.useRealTimers();
+    }
+});
 
 it('keeps the form usable during polling, then blocks on a stock shortage until verification succeeds', async () => {
     const { config, service } = setupPickupCart('powell-background-stock');

@@ -8,6 +8,7 @@ import { AddressFormSkeleton, Legend } from '@bigcommerce/checkout/ui';
 import { type AddressFormValues, isEqualAddress, mapAddressFromFormValues } from '../../address';
 import { type BillingFormValues } from '../../billing/billingFormConfig';
 import { useBilling } from '../../billing/hooks/useBilling';
+import { cardBillingKey, usesDirectStandardCard } from '../../warehouse/directCardBilling';
 import PaymentContext from '../PaymentContext';
 
 import { PaymentBillingForm } from './PaymentBillingForm';
@@ -140,7 +141,16 @@ export const PaymentBillingBlock: FunctionComponent<PaymentBillingBlockProps> = 
         const address = mapAddressFromFormValues(addressValues);
 
         if (address && !isEqualAddress(address, currentBillingAddress)) {
-            promises.push(updateBillingAddress(address));
+            promises.push(
+                updateBillingAddress(address).then((state) => {
+                    if (
+                        !methodId &&
+                        usesDirectStandardCard() &&
+                        cardBillingKey(state.data.getCheckout())
+                    )
+                        reloadPaymentMethods();
+                }),
+            );
         }
 
         await Promise.all(promises);
