@@ -85,8 +85,11 @@ import {
 import { EMPTY_ARRAY } from '../common/utility';
 import { TermsConditionsType } from '../termsConditions';
 import { getWarehouseCheckout } from '../warehouse/config';
-import { usesDirectStandardCard } from '../warehouse/directCardBilling';
-import { subscribePaymentGrants } from '../warehouse/paymentAuthorization';
+import { cardBillingKey, usesDirectStandardCard } from '../warehouse/directCardBilling';
+import {
+    hasDirectCardFormPreview,
+    subscribePaymentGrants,
+} from '../warehouse/paymentAuthorization';
 import { submitWithWarehouseValidation } from '../warehouse/submission';
 
 import {
@@ -755,7 +758,26 @@ const Payment = (
         const { loadPaymentMethods, onUnhandledError = noop } = props;
 
         try {
-            const updatedState = await loadPaymentMethods();
+            let updatedState = await loadPaymentMethods();
+            const cardId = PaymentMethodId.BigCommercePaymentsCreditCards;
+
+            // Some checkouts omit the card from the list before billing but can load it by ID.
+            if (
+                hasDirectCardFormPreview() &&
+                !cardBillingKey(updatedState.data.getCheckout()) &&
+                !updatedState.data.getPaymentMethod(cardId)
+            ) {
+                // The SDK replaces its list on a lookup by ID. Preserve the offered offline methods.
+                const offline = (updatedState.data.getPaymentMethods() ?? [])
+                    .filter(({ id }) => id === 'cheque' || id === 'bankdeposit')
+                    .map(({ id }) => id);
+
+                updatedState = await checkoutService.loadPaymentMethodByIds([...offline, cardId]);
+                if (offline.some((id) => !updatedState.data.getPaymentMethod(id))) {
+                    updatedState = await loadPaymentMethods();
+                }
+            }
+
             const checkout = updatedState.data.getCheckout();
             const config = updatedState.data.getConfig();
             const methods = updatedState.data.getPaymentMethods() || EMPTY_ARRAY;
@@ -1246,13 +1268,17 @@ const ConnectedPayment = withCheckout(mapToPaymentProps)(Payment);
 
 // Grants can change independently of the SDK's method list.
 function PaymentWithGrants(props: React.ComponentProps<typeof ConnectedPayment>) {
-    useSyncExternalStore(subscribePaymentGrants, () =>
-        usesDirectStandardCard()
-            ? [PaymentMethodId.BigCommercePaymentsCreditCards, 'cheque', 'bankdeposit']
-                  .filter((id) => isPaymentProviderAllowed(id, 'payment'))
-                  .join(',')
-            : '',
-    );
+    useSyncExternalStore(subscribePaymentGrants, () => {
+        if (!usesDirectStandardCard()) return '';
+
+        const offered = [
+            PaymentMethodId.BigCommercePaymentsCreditCards,
+            'cheque',
+            'bankdeposit',
+        ].filter((id) => isPaymentProviderAllowed(id, 'payment'));
+
+        return JSON.stringify([offered, hasDirectCardFormPreview()]);
+    });
 
     return <ConnectedPayment {...props} />;
 }

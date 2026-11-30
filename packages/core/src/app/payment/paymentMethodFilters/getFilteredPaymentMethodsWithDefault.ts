@@ -7,9 +7,14 @@ import {
 } from '@bigcommerce/checkout-sdk';
 import { find } from 'lodash';
 
-import { isPaymentProviderAllowed } from '@bigcommerce/checkout/payment-integration-api';
+import {
+    isPaymentProviderAllowed,
+    PaymentMethodId,
+} from '@bigcommerce/checkout/payment-integration-api';
 import { isExperimentEnabled } from '@bigcommerce/checkout/utility';
 
+import { usesDirectStandardCard } from '../../warehouse/directCardBilling';
+import { hasDirectCardFormPreview } from '../../warehouse/paymentAuthorization';
 import {
     GROUPED_METHOD_ID_PREFIXES,
     groupPaymentMethodsByPrefix,
@@ -44,6 +49,14 @@ const selectDefaultMethod = (
         return filteredMethods[0];
     }
 
+    if (usesDirectStandardCard()) {
+        const card = filteredMethods.find(
+            (method) => method.id === PaymentMethodId.BigCommercePaymentsCreditCards,
+        );
+
+        if (card) return card;
+    }
+
     const methodWithDefaultStoredInstrument = find(filteredMethods, {
         config: { hasDefaultStoredInstrument: true },
     });
@@ -67,9 +80,17 @@ export const getFilteredPaymentMethodsWithDefault = ({
         capabilities,
     });
 
-    filteredMethods = filteredMethods.filter((method) =>
-        isPaymentProviderAllowed(method.id, 'payment', method.gateway ?? undefined),
-    );
+    filteredMethods = filteredMethods.filter((method) => {
+        if (!isPaymentProviderAllowed(method.id, 'payment', method.gateway ?? undefined))
+            return false;
+
+        // Early entry uses only the provider's hosted fields.
+        return (
+            method.id !== PaymentMethodId.BigCommercePaymentsCreditCards ||
+            !hasDirectCardFormPreview() ||
+            method.config.isHostedFormEnabled === true
+        );
+    });
 
     const shouldGroupPaymentMethodsByPrefix = filteredMethods.some((method) =>
         GROUPED_METHOD_ID_PREFIXES.some((prefix) => method.id.startsWith(prefix)),

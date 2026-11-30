@@ -2,6 +2,7 @@ import { PaymentMethodId } from '@bigcommerce/checkout/payment-integration-api';
 
 import { getWarehouseCheckout } from './config';
 import { getWarehouseDeployment } from './deployment';
+import { usesDirectStandardCard } from './directCardBilling';
 
 export const warehousePaymentMediaType = 'application/vnd.warehouse.payment.v1+json';
 
@@ -146,14 +147,21 @@ function eligibleGrants(use: 'form' | 'submission'): PaymentGrant[] | undefined 
     return accepted.grants.filter((grant) => {
         if (grant.expiresAt <= Math.floor(Date.now() / 1000)) return false;
 
-        if (store.allowDirectStandardCard)
+        if (store.allowDirectStandardCard) {
+            if (grant.gatewayId !== null) return false;
+
+            if (grant.methodId === PaymentMethodId.BigCommercePaymentsCreditCards)
+                return (
+                    grant.allowSubmission === true ||
+                    (use === 'form' && grant.allowSubmission === false)
+                );
+
             return (
-                (grant.methodId === PaymentMethodId.BigCommercePaymentsCreditCards ||
-                    (store.allowDirectOfflinePayments === true &&
-                        (grant.methodId === 'cheque' || grant.methodId === 'bankdeposit'))) &&
-                grant.gatewayId === null &&
+                store.allowDirectOfflinePayments === true &&
+                (grant.methodId === 'cheque' || grant.methodId === 'bankdeposit') &&
                 grant.allowSubmission === true
             );
+        }
 
         if (grant.methodId === PaymentMethodId.BigCommercePaymentsCreditCards) {
             if (grant.gatewayId !== null) return false;
@@ -200,6 +208,17 @@ export function paymentGrants(): PaymentGrant[] | undefined {
 
 export function hasPaymentFormGrant(methodId?: string, gatewayId?: string): boolean {
     return !!findGrant(eligibleGrants('form') ?? [], methodId, gatewayId);
+}
+
+export function hasDirectCardFormPreview(): boolean {
+    if (!usesDirectStandardCard()) return false;
+
+    const grant = findGrant(
+        eligibleGrants('form') ?? [],
+        PaymentMethodId.BigCommercePaymentsCreditCards,
+    );
+
+    return grant?.allowSubmission === false;
 }
 
 // A warehouse card preview can initialize even when it cannot submit a claim.

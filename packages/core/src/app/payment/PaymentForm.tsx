@@ -37,6 +37,7 @@ import {
     usesDirectStandardCard,
     VerifiedCardBillingContext,
 } from '../warehouse/directCardBilling';
+import { hasDirectCardFormPreview } from '../warehouse/paymentAuthorization';
 
 import AdditionalPaymentField from './AdditionalPaymentField';
 import { PaymentBillingBlock } from './billingForm';
@@ -283,6 +284,17 @@ const PaymentForm: FunctionComponent<
                 />
             )}
 
+            {directCard &&
+                !billing &&
+                hasDirectCardFormPreview() &&
+                !methods?.some(
+                    (method) => method.id === PaymentMethodId.BigCommercePaymentsCreditCards,
+                ) && (
+                    <p>
+                        <TranslatedString id="payment.select_billing_for_card" />
+                    </p>
+                )}
+
             {enhancedThemeV1 && (
                 <PaymentBillingBlock
                     isBillingSameAsShipping={isBillingSameAsShipping ?? true}
@@ -416,6 +428,7 @@ const PaymentMethodListFieldset: FunctionComponent<PaymentMethodListFieldsetProp
         values.paymentProviderRadio,
         selectedMethodUniqueId,
         (fallbackUniqueId) => setFieldValue('paymentProviderRadio', fallbackUniqueId),
+        usesDirectStandardCard(),
     );
 
     return (

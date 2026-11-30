@@ -9,6 +9,7 @@ export default function useFallbackWhenMethodRemoved(
     currentUniqueId: string | undefined,
     fallbackUniqueId: string | undefined,
     onFallback: (fallbackUniqueId: string) => void,
+    selectWhenEmpty = false,
 ): void {
     // Keyed on id strings because callers rebuild `methods` on every render.
     const methodIdsKey = methods
@@ -16,7 +17,7 @@ export default function useFallbackWhenMethodRemoved(
         .join(',');
 
     useEffect(() => {
-        if (!currentUniqueId || hasPaymentMethodWithId(methods, currentUniqueId)) {
+        if (currentUniqueId ? hasPaymentMethodWithId(methods, currentUniqueId) : !selectWhenEmpty) {
             return;
         }
 
@@ -26,5 +27,5 @@ export default function useFallbackWhenMethodRemoved(
         }
 
         onFallback(fallbackUniqueId);
-    }, [methodIdsKey, currentUniqueId, fallbackUniqueId]);
+    }, [methodIdsKey, currentUniqueId, fallbackUniqueId, selectWhenEmpty]);
 }

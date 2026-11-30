@@ -299,9 +299,19 @@ describe('Payment step', () => {
         expect(screen.getByRole('radio', { name: 'Cash on Delivery' })).toBeInTheDocument();
     });
 
-    it('updates Direct card, Check and ACH options as independent grants arrive or expire', async () => {
+    it('opens the Direct card before billing and updates card, Check and ACH as grants change', async () => {
+        const savedBilling = checkoutWithShippingAndBilling.billingAddress;
+
+        if (!savedBilling) throw new Error('Expected saved billing in the checkout fixture.');
+
         const fixture = {
             ...checkoutWithShippingAndBilling,
+            billingAddress: {
+                ...savedBilling,
+                firstName: '',
+                address1: '',
+                city: '',
+            },
             consignments: checkoutWithShippingAndBilling.consignments.map((consignment) => ({
                 ...consignment,
                 selectedShippingOption: undefined,
@@ -324,7 +334,11 @@ describe('Payment step', () => {
             {
                 ...payments[2],
                 id: cardId,
-                config: { ...payments[2].config, displayName: 'Standard card' },
+                config: {
+                    ...payments[2].config,
+                    displayName: 'Standard card',
+                    isHostedFormEnabled: true,
+                },
             },
         ];
 
@@ -332,6 +346,9 @@ describe('Payment step', () => {
             config: enhancedThemeV1Config,
             checkout: fixture,
         });
+        jest.spyOn(checkoutService, 'initializePayment').mockResolvedValue(
+            checkoutService.getState(),
+        );
         checkout.setRequestHandler(
             http.get('/api/storefront/checkout/*', () => HttpResponse.json(fixture)),
         );
@@ -385,6 +402,25 @@ describe('Payment step', () => {
             );
             expect(screen.queryByRole('radio', { name: /^Check$/i })).not.toBeInTheDocument();
             expect(screen.queryByRole('radio', { name: /standard card/i })).not.toBeInTheDocument();
+            await act(async () =>
+                acceptPaymentGrants([
+                    { ...grant, methodId: 'bankdeposit' },
+                    { ...grant, allowSubmission: false },
+                ]),
+            );
+            const card = await screen.findByRole('radio', { name: /standard card/i });
+            await waitFor(() => expect(card).toBeChecked());
+            expect(screen.getByRole('button', { name: /place order/i })).toBeDisabled();
+            expect(paymentGrants()?.map((method) => method.methodId)).toEqual(['bankdeposit']);
+            const achOption = screen.getByRole('radio', { name: /^ACH$/i });
+            await userEvent.click(achOption);
+            expect(achOption).toBeChecked();
+            Object.assign(fixture.billingAddress, savedBilling);
+            await act(async () => {
+                await checkoutService.loadCheckout(fixture.id);
+                acceptPaymentGrants([grant, { ...grant, methodId: 'bankdeposit' }]);
+            });
+            expect(achOption).toBeChecked();
             await act(async () => acceptPaymentGrants([grant]));
             expect(
                 await screen.findByRole('radio', { name: /standard card/i }),

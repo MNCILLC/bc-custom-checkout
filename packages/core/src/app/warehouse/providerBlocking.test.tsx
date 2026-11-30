@@ -326,7 +326,7 @@ it('requires both hosted card opt-ins and excludes wallets and other gateways fr
     }
 });
 
-it('requires the Direct loader switch and a submission grant for the standard card only', () => {
+it('opens the Direct card form with a preview and requires a full grant to submit', () => {
     const store = deployment.getWarehouseDeployment().stores[0];
     const methodId = 'bigcommerce_payments_creditcards';
     const grant = {
@@ -351,7 +351,11 @@ it('requires the Direct loader switch and a submission grant for the standard ca
         expect(isPaymentProviderAllowed('cheque', 'payment')).toBe(false);
         expect(isPaymentProviderAllowed('bigpaypay', 'payment')).toBe(false);
         acceptPaymentGrants([{ ...grant, allowSubmission: false }]);
-        expect(isPaymentProviderAllowed(methodId, 'payment')).toBe(false);
+        expect(isPaymentProviderAllowed(methodId, 'payment')).toBe(true);
+        expect(isPaymentProviderAllowed(methodId, 'express')).toBe(false);
+        expect(isPaymentProviderAllowed(methodId, 'payment', 'other')).toBe(false);
+        expect(isStandardCardPreviewOnly(methodId)).toBe(true);
+        expect(paymentGrants()).toEqual([]);
         acceptPaymentGrants([
             grant,
             { ...grant, gatewayId: 'other' },
