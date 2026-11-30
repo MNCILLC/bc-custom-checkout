@@ -1244,14 +1244,14 @@ export function mapToPaymentProps(
 
 const ConnectedPayment = withCheckout(mapToPaymentProps)(Payment);
 
-// Grants can arrive after the SDK's method list. Re-run the existing filter when
-// the standard card becomes available or expires, even if the SDK state is unchanged.
+// Grants can change independently of the SDK's method list.
 function PaymentWithGrants(props: React.ComponentProps<typeof ConnectedPayment>) {
-    useSyncExternalStore(
-        subscribePaymentGrants,
-        () =>
-            usesDirectStandardCard() &&
-            isPaymentProviderAllowed(PaymentMethodId.BigCommercePaymentsCreditCards, 'payment'),
+    useSyncExternalStore(subscribePaymentGrants, () =>
+        usesDirectStandardCard()
+            ? [PaymentMethodId.BigCommercePaymentsCreditCards, 'cheque', 'bankdeposit']
+                  .filter((id) => isPaymentProviderAllowed(id, 'payment'))
+                  .join(',')
+            : '',
     );
 
     return <ConnectedPayment {...props} />;

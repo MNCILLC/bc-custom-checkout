@@ -148,7 +148,9 @@ function eligibleGrants(use: 'form' | 'submission'): PaymentGrant[] | undefined 
 
         if (store.allowDirectStandardCard)
             return (
-                grant.methodId === PaymentMethodId.BigCommercePaymentsCreditCards &&
+                (grant.methodId === PaymentMethodId.BigCommercePaymentsCreditCards ||
+                    (store.allowDirectOfflinePayments === true &&
+                        (grant.methodId === 'cheque' || grant.methodId === 'bankdeposit'))) &&
                 grant.gatewayId === null &&
                 grant.allowSubmission === true
             );

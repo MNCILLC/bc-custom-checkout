@@ -95,7 +95,10 @@ function readWarehouseDeployment(mode = 'off', encodedStores = '[]') {
                 throw new Error(
                     'Hosted sandbox payment options require the Sandbox Cowboy checkout and validator',
                 );
-            if (store.allowHostedSandboxCheck && (!store.allowCheckTest || !store.allowTestProvider))
+            if (
+                store.allowHostedSandboxCheck &&
+                (!store.allowCheckTest || !store.allowTestProvider)
+            )
                 throw new Error('Shared hosted test payments require both payment opt-ins');
             if (
                 mode === 'staging' &&
@@ -111,6 +114,14 @@ function readWarehouseDeployment(mode = 'off', encodedStores = '[]') {
             )
                 throw new Error('Invalid Direct card opt-in');
 
+            if (
+                store.allowDirectOfflinePayments !== undefined &&
+                (typeof store.allowDirectOfflinePayments !== 'boolean' ||
+                    (store.allowDirectOfflinePayments && !store.allowDirectStandardCard))
+            )
+                throw new Error(
+                    'Direct offline payments require the Direct checkout configuration',
+                );
             if (store.allowDirectStandardCard) {
                 const validators =
                     mode === 'development'
@@ -139,7 +150,8 @@ function readWarehouseDeployment(mode = 'off', encodedStores = '[]') {
                 const valid =
                     preview?.methodId === bigCommercePaymentsCardMethodId
                         ? preview.gatewayId === null &&
-                          (preview.allowClaim === undefined || typeof preview.allowClaim === 'boolean')
+                          (preview.allowClaim === undefined ||
+                              typeof preview.allowClaim === 'boolean')
                         : preview?.allowClaim === undefined &&
                           store.allowTestProvider === true &&
                           typeof preview?.methodId === 'string' &&
@@ -169,7 +181,12 @@ function readWarehouseDeployment(mode = 'off', encodedStores = '[]') {
                           },
                       }
                     : {}),
-                ...(store.allowDirectStandardCard === true ? { allowDirectStandardCard: true } : {}),
+                ...(store.allowDirectStandardCard === true
+                    ? { allowDirectStandardCard: true }
+                    : {}),
+                ...(store.allowDirectOfflinePayments === true
+                    ? { allowDirectOfflinePayments: true }
+                    : {}),
                 ...(store.allowTestProvider === true ? { allowTestProvider: true } : {}),
                 ...(store.allowHostedSandboxCheck === true
                     ? { allowHostedSandboxCheck: true }

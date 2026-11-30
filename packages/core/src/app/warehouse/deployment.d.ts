@@ -6,6 +6,7 @@ export interface WarehouseDeployment {
         currentCustomerClientId?: string;
         handoffEndpoint?: string;
         allowDirectStandardCard?: boolean;
+        allowDirectOfflinePayments?: boolean;
         allowCheckTest?: boolean;
         allowHostedSandboxCheck?: boolean;
         allowHostedSandboxCardPreview?: boolean;

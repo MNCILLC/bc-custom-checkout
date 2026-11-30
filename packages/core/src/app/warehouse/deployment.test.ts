@@ -362,6 +362,12 @@ it('scopes the optional Direct standard card to the Direct checkout and validato
 
     expect(read({}).allowDirectStandardCard).toBeUndefined();
     expect(read({ allowDirectStandardCard: true }).allowDirectStandardCard).toBe(true);
+    expect(read({ allowDirectStandardCard: true }).allowDirectOfflinePayments).toBeUndefined();
+    expect(
+        read({ allowDirectStandardCard: true, allowDirectOfflinePayments: true })
+            .allowDirectOfflinePayments,
+    ).toBe(true);
+    expect(() => read({ allowDirectOfflinePayments: true })).toThrow();
 
     for (const other of [
         { checkoutOrigin: 'https://elsewhere.example' },

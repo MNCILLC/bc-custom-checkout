@@ -31,6 +31,7 @@ export function showLocalCheckoutNotice(container: Element): void {
 
     const methods = [
         ...(store?.allowDirectStandardCard ? ['the standard credit card form'] : []),
+        ...(store?.allowDirectOfflinePayments ? ['Check', 'ACH'] : []),
         ...(store?.allowCheckTest ? ['Check'] : []),
         ...(store?.allowTestProvider ? ['the Test payment provider with a sandbox card'] : []),
     ];

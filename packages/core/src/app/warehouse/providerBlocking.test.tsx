@@ -363,6 +363,24 @@ it('requires the Direct loader switch and a submission grant for the standard ca
         expect(isPaymentProviderAllowed(methodId, 'payment')).toBe(true);
         expect(isPaymentProviderAllowed(methodId, 'express')).toBe(false);
         expect(isPaymentProviderAllowed('bigcommerce_payments_venmo', 'payment')).toBe(false);
+        configure.mockReturnValue({
+            mode: 'staging',
+            stores: [{ ...store, allowDirectStandardCard: true, allowDirectOfflinePayments: true }],
+        });
+        const offline = ['cheque', 'bankdeposit'].map((id) => ({ ...grant, methodId: id }));
+        acceptPaymentGrants([
+            grant,
+            ...offline,
+            { ...grant, methodId: 'bigcommerce_payments_paypal' },
+        ]);
+        expect(paymentGrants()).toEqual([grant, ...offline]);
+        for (const method of offline) {
+            expect(isPaymentProviderAllowed(method.methodId, 'payment')).toBe(true);
+            expect(isPaymentProviderAllowed(method.methodId, 'express')).toBe(false);
+            expect(isPaymentProviderAllowed(method.methodId, 'payment', 'other')).toBe(false);
+        }
+        expect(isPaymentProviderAllowed('bigcommerce_payments_paypal', 'payment')).toBe(false);
+        expect(isPaymentProviderAllowed('bigpaypay', 'payment')).toBe(false);
     } finally {
         acceptPaymentGrants(undefined);
     }

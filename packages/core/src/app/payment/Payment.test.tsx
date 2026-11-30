@@ -299,7 +299,7 @@ describe('Payment step', () => {
         expect(screen.getByRole('radio', { name: 'Cash on Delivery' })).toBeInTheDocument();
     });
 
-    it('shows only the Direct card when its grant arrives after the SDK method list', async () => {
+    it('updates Direct card, Check and ACH options as independent grants arrive or expire', async () => {
         const fixture = {
             ...checkoutWithShippingAndBilling,
             consignments: checkoutWithShippingAndBilling.consignments.map((consignment) => ({
@@ -315,6 +315,11 @@ describe('Payment step', () => {
                 ...payments[0],
                 id: 'cheque',
                 config: { ...payments[0].config, displayName: 'Check' },
+            },
+            {
+                ...payments[0],
+                id: 'bankdeposit',
+                config: { ...payments[0].config, displayName: 'ACH' },
             },
             {
                 ...payments[2],
@@ -357,6 +362,7 @@ describe('Payment step', () => {
                         checkoutOrigin: window.location.origin,
                         validationEndpoint: endpoint,
                         allowDirectStandardCard: true,
+                        allowDirectOfflinePayments: true,
                     },
                 ],
             });
@@ -375,7 +381,7 @@ describe('Payment step', () => {
             render(<CheckoutTest {...defaultProps} />);
             await screen.findByTestId('payment-billing-block');
             await waitFor(() =>
-                expect(checkoutService.getState().data.getPaymentMethods()).toHaveLength(2),
+                expect(checkoutService.getState().data.getPaymentMethods()).toHaveLength(3),
             );
             expect(screen.queryByRole('radio', { name: /^Check$/i })).not.toBeInTheDocument();
             expect(screen.queryByRole('radio', { name: /standard card/i })).not.toBeInTheDocument();
@@ -384,6 +390,14 @@ describe('Payment step', () => {
                 await screen.findByRole('radio', { name: /standard card/i }),
             ).toBeInTheDocument();
             expect(screen.queryByRole('radio', { name: /^Check$/i })).not.toBeInTheDocument();
+            const cheque = { ...grant, methodId: 'cheque' };
+            const ach = { ...grant, methodId: 'bankdeposit' };
+            await act(async () => acceptPaymentGrants([grant, cheque, ach]));
+            expect(await screen.findByRole('radio', { name: /^Check$/i })).toBeEnabled();
+            expect(screen.getByRole('radio', { name: /^ACH$/i })).toBeEnabled();
+            await act(async () => acceptPaymentGrants([grant, ach]));
+            expect(screen.queryByRole('radio', { name: /^Check$/i })).not.toBeInTheDocument();
+            expect(screen.getByRole('radio', { name: /^ACH$/i })).toBeEnabled();
             await act(async () => acceptPaymentGrants([]));
             await waitFor(() =>
                 expect(
