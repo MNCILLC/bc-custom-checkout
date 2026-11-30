@@ -139,6 +139,7 @@ export interface PaymentSubmitButtonProps {
     methodName?: string;
     methodType?: string;
     isDisabled?: boolean;
+    isFormSubmitting?: boolean;
     hideMethodWarning?: boolean;
     initialisationStrategyType?: string;
     brandName?: string;
@@ -156,6 +157,7 @@ const PaymentSubmitButton: FunctionComponent<
 > = ({
     hideMethodWarning,
     isDisabled,
+    isFormSubmitting,
     isInitializing,
     isSubmitting,
     isPaymentDataRequired,
@@ -207,7 +209,6 @@ const PaymentSubmitButton: FunctionComponent<
                 data-test="payment-submit-button"
                 disabled={
                     isInitializing ||
-                    isSubmitting ||
                     isDisabled ||
                     isCardPreview ||
                     !!cartLimitMessage ||
@@ -215,7 +216,7 @@ const PaymentSubmitButton: FunctionComponent<
                 }
                 id="checkout-payment-continue"
                 isFullWidth
-                isLoading={isSubmitting}
+                isLoading={isFormSubmitting || isSubmitting}
                 size={ButtonSize.Large}
                 type="submit"
                 variant={enhancedThemeV1 ? ButtonVariant.Primary : ButtonVariant.Action}

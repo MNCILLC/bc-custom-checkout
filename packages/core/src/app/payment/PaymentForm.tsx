@@ -98,7 +98,7 @@ export interface PaymentFormProps {
     onMethodsRefreshAlertDismiss?(): void;
     onPriceChangedAlertDismiss?(): void;
     onStoreCreditChange?(useStoreCredit?: boolean): void;
-    onSubmit?(values: PaymentFormValues): void;
+    onSubmit?(values: PaymentFormValues): void | Promise<void>;
     onUnhandledError?(error: Error): void;
 }
 
@@ -117,6 +117,7 @@ const PaymentForm: FunctionComponent<
     isReloadingPaymentMethods,
     isTermsConditionsRequired,
     isStoreCreditApplied,
+    isSubmitting,
     isUsingMultiShipping,
     language,
     methods,
@@ -337,6 +338,7 @@ const PaymentForm: FunctionComponent<
                         }
                         isComplete={!!selectedMethod?.initializationData?.isComplete}
                         isDisabled={isSubmitDisabled}
+                        isFormSubmitting={isSubmitting}
                         methodGateway={selectedMethod && selectedMethod.gateway}
                         methodId={selectedMethodId}
                         methodName={
@@ -485,14 +487,13 @@ const paymentFormConfig: WithFormikConfig<PaymentFormProps & WithLanguageProps, 
             };
         },
 
-        handleSubmit: (values, { props: { onSubmit = noop } }) => {
+        handleSubmit: async (values, { props: { onSubmit = noop } }) =>
             onSubmit(
                 omitBy(
                     values,
                     (value, key) => value == null || value === '' || key === 'hostedForm',
                 ),
-            );
-        },
+            ),
 
         validationSchema: ({
             additionalField,

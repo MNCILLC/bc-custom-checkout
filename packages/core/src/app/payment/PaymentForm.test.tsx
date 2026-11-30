@@ -19,7 +19,7 @@ import {
     ThemeContext,
 } from '@bigcommerce/checkout/contexts';
 import { createLocaleContext } from '@bigcommerce/checkout/locale';
-import { fireEvent, render, screen } from '@bigcommerce/checkout/test-utils';
+import { act, fireEvent, render, screen, waitFor } from '@bigcommerce/checkout/test-utils';
 import { B2BSessionStorage } from '@bigcommerce/checkout/utility';
 
 import { getBillingAddress, getEmptyBillingAddress } from '../billing/billingAddresses.mock';
@@ -97,6 +97,31 @@ describe('PaymentForm', () => {
                 </PaymentContext.Provider>
             </CheckoutProvider>
         );
+    });
+
+    it('keeps Place order busy for the whole submission even when the SDK is idle', async () => {
+        let finish!: () => void;
+        const pending = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        const onSubmit = jest.fn(() => pending);
+
+        render(<PaymentFormTest {...defaultProps} onSubmit={onSubmit} />);
+
+        const place = screen.getByRole('button', {
+            name: localeContext.language.translate('payment.place_order_action'),
+        });
+
+        fireEvent.click(place);
+        expect(place).toBeDisabled();
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect(checkoutState.statuses.isSubmittingOrder()).toBe(false);
+        expect(place).toHaveClass('is-loading');
+        place.click();
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+
+        await act(async () => finish());
+        expect(place).toBeEnabled();
     });
 
     it('renders list of payment methods', () => {

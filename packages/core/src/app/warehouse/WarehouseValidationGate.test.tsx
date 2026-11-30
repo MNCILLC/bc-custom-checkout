@@ -165,9 +165,7 @@ it('keeps the form usable during polling, then blocks on a stock shortage until 
                 </button>
             </Gate>,
         );
-        expect(screen.getByRole('status')).toHaveTextContent(
-            'Verifying your warehouse and inventory',
-        );
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 
         const notes = await screen.findByRole('textbox', { name: 'Order notes' });
@@ -312,7 +310,7 @@ it.each(['verified', 'stale', 'changed', 'unmounted', 'preview'])(
             expect(button).toBeEnabled();
             expect(screen.queryByRole('status')).not.toBeInTheDocument();
             act(() => button.click());
-            expect(screen.getByRole('status')).toHaveTextContent('Verifying order');
+            expect(screen.queryByRole('status')).not.toBeInTheDocument();
             expect(button).toBeDisabled();
             act(() => button.click());
             expect(finalValidation).not.toHaveBeenCalled();

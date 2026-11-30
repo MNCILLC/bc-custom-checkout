@@ -68,11 +68,7 @@ export default function renderCheckout({
 
         notice.setAttribute('role', failed || recovery ? 'alert' : 'status');
         notice.setAttribute('data-test', 'warehouse-initialization');
-        notice.textContent = recovery
-            ? RECOVERY_MESSAGE
-            : failed
-              ? failureMessage
-              : 'Verifying your warehouse and inventory…';
+        if (recovery || failed) notice.textContent = recovery ? RECOVERY_MESSAGE : failureMessage;
         container.replaceChildren(notice);
 
         if (failed && !recovery && warehouseInitializationEndpoint()) {

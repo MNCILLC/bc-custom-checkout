@@ -144,18 +144,9 @@ export default function WarehouseValidationGate({
 
     return (
         <>
-            {(!ready || submitting || error || recovery) && (
-                <div
-                    data-test="warehouse-validation"
-                    role={error || (recovery && !submitting) ? 'alert' : 'status'}
-                    style={{ padding: '16px 24px' }}
-                >
-                    {recovery && !submitting
-                        ? RECOVERY_MESSAGE
-                        : error ||
-                          (submitting
-                              ? 'Verifying order…'
-                              : 'Verifying your warehouse and inventory…')}
+            {(error || (recovery && !submitting)) && (
+                <div data-test="warehouse-validation" role="alert" style={{ padding: '16px 24px' }}>
+                    {recovery && !submitting ? RECOVERY_MESSAGE : error}
                     {!!error && !recovery && (
                         <button
                             className="button optimizedCheckout-buttonSecondary"

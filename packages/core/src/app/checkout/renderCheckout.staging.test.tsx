@@ -75,6 +75,7 @@ afterEach(() => {
 it('mounts only after an authenticated validation response', async () => {
     await act(async () => {
         mount();
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
         expect(app()).not.toHaveBeenCalled();
     });
     expect(global.fetch).toHaveBeenCalledTimes(1);
