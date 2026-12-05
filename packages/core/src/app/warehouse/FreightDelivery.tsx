@@ -88,12 +88,8 @@ export default function FreightDelivery({
         <div className="warehouseDelivery-actions">
             <Button
                 aria-busy={pickup ? undefined : loading}
-                className={
-                    pickup
-                        ? 'optimizedCheckout-buttonSecondary'
-                        : 'body-bold warehouseDelivery-getRates'
-                }
-                disabled={!data || loading || busy}
+                className={pickup ? undefined : 'body-bold warehouseDelivery-getRates'}
+                disabled={!data || loading || busy || (pickup && ready)}
                 onClick={async () => {
                     setLoading(true);
                     setError('');
@@ -116,13 +112,15 @@ export default function FreightDelivery({
                     }
                 }}
                 type="button"
-                variant={pickup ? undefined : ButtonVariant.Primary}
+                variant={ButtonVariant.Primary}
             >
                 {pickup ? (
                     loading ? (
                         'Checking delivery preferences…'
+                    ) : ready ? (
+                        'Pickup confirmed'
                     ) : (
-                        'Confirm pickup preferences'
+                        'Confirm pickup'
                     )
                 ) : (
                     <span>Get rates</span>

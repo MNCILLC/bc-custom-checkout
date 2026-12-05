@@ -118,13 +118,14 @@ it('pickup hides delivery services and clears selected codes', async () => {
             ready={false}
         />,
     );
-    await waitFor(() => expect(screen.getByText('Confirm pickup preferences')).toBeEnabled());
+    await waitFor(() => expect(screen.getByText('Confirm pickup')).toBeEnabled());
     expect(
         screen.queryByRole('button', { name: 'Delivery services guidance' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByText('Reset shipping')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('Confirm pickup preferences'));
+    fireEvent.click(screen.getByText('Confirm pickup'));
+    expect(screen.getByRole('button', { name: 'Checking delivery preferences…' })).toBeDisabled();
     await waitFor(() => expect(apply).toHaveBeenCalledWith([]));
 });
 
@@ -141,7 +142,7 @@ it('allows a failed pickup preferences read to be retried without a shipping add
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Retry pickup preferences' }));
     await waitFor(() =>
-        expect(screen.getByRole('button', { name: 'Confirm pickup preferences' })).toBeEnabled(),
+        expect(screen.getByRole('button', { name: 'Confirm pickup' })).toBeEnabled(),
     );
     expect(screen.queryByRole('button', { name: 'Reset shipping' })).not.toBeInTheDocument();
 });
@@ -150,7 +151,11 @@ it('shows pickup confirmation when approval arrives after the replacement panel 
     const props = { onApply: jest.fn(), onReady: jest.fn(), onUnready: jest.fn(), pickup: true };
     const { rerender } = render(<FreightDelivery {...props} ready={false} />);
 
-    await screen.findByRole('button', { name: 'Confirm pickup preferences' });
+    const confirm = await screen.findByRole('button', { name: 'Confirm pickup' });
+
+    expect(confirm).toBeEnabled();
+    expect(confirm).toHaveClass('button', 'button--primary', 'optimizedCheckout-buttonPrimary');
+    expect(confirm).not.toHaveClass('optimizedCheckout-buttonSecondary');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
     (freightApproved as jest.Mock).mockReturnValue(true);
@@ -159,8 +164,15 @@ it('shows pickup confirmation when approval arrives after the replacement panel 
         'Pickup confirmed. Shipping charges cleared.',
     );
 
+    expect(confirm).toBeDisabled();
+    expect(confirm).toHaveAccessibleName('Pickup confirmed');
+    fireEvent.click(confirm);
+    expect(props.onApply).not.toHaveBeenCalled();
+
     (freightApproved as jest.Mock).mockReturnValue(false);
-    rerender(<FreightDelivery {...props} ready />);
+    rerender(<FreightDelivery {...props} ready={false} />);
+    expect(confirm).toBeEnabled();
+    expect(confirm).toHaveAccessibleName('Confirm pickup');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(props.onApply).not.toHaveBeenCalled();
     expect(loadFreightPreferences).toHaveBeenCalledTimes(1);
