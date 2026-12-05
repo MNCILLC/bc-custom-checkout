@@ -80,3 +80,9 @@
         }
     }
 }
+
+.creditCardPaymentHelp .alertBox {
+    @include enhancedThemeV1 {
+        border-radius: $element-border-radius;
+    }
+}

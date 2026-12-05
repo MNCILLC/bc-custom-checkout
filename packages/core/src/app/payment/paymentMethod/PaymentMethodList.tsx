@@ -4,6 +4,8 @@ import React, { type FunctionComponent, memo, useCallback, useMemo } from 'react
 
 import { useCheckout, useLocale, useThemeContext } from '@bigcommerce/checkout/contexts';
 import {
+    Alert,
+    AlertType,
     Checklist,
     ChecklistItem,
     LoadingOverlay,
@@ -15,6 +17,7 @@ import { connectFormik, type ConnectFormikProps } from '../../common/form';
 import CustomChecklistItem from './CustomChecklistItem';
 import getPaymentMethodName from './getPaymentMethodName';
 import getUniquePaymentMethodId, { parseUniquePaymentMethodId } from './getUniquePaymentMethodId';
+import PaymentMethodProviderType from './PaymentMethodProviderType';
 import PaymentMethodTitle, { getPaymentMethodTitle } from './PaymentMethodTitle';
 import PaymentMethodType from './PaymentMethodType';
 import PaymentMethodV2 from './PaymentMethodV2';
@@ -221,14 +224,28 @@ const PaymentMethodListItem: FunctionComponent<PaymentMethodListItemProps> = ({
     }
 
     return (
-        <ChecklistItem
-            content={renderPaymentMethod}
-            htmlId={`radio-${value}`}
-            isDisabled={Boolean(disabledReason)}
-            isReadOnly={isInitializingPayment}
-            label={renderPaymentMethodTitle}
-            value={value}
-        />
+        <>
+            <ChecklistItem
+                content={renderPaymentMethod}
+                htmlId={`radio-${value}`}
+                isDisabled={Boolean(disabledReason)}
+                isReadOnly={isInitializingPayment}
+                label={renderPaymentMethodTitle}
+                value={value}
+            />
+            {isSelected &&
+                (method.method === PaymentMethodType.CreditCard ||
+                    method.type === PaymentMethodProviderType.Api ||
+                    method.initializationStrategy?.type === 'card_ui') && (
+                    <li className="creditCardPaymentHelp">
+                        <Alert testId="credit-card-payment-help" type={AlertType.Info}>
+                            If you have trouble with a card payment, don't worry. You can still
+                            place an order and reserve your stock. Just select "Check" as your
+                            payment method and a sales rep will contact you to arrange payment.
+                        </Alert>
+                    </li>
+                )}
+        </>
     );
 };
 

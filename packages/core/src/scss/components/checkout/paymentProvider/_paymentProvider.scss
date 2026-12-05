@@ -83,6 +83,23 @@
     padding: $payment-step-spacing-top 0;
 }
 
+.creditCardPaymentHelp {
+    list-style: none;
+    margin: spacing("sixth") 0;
+
+    .alertBox {
+        background-color: #eff6ff;
+        border: 1px solid #93c5fd;
+        border-radius: $global-radius;
+        color: #1e3a8a;
+        margin: 0;
+    }
+
+    .alertBox-icon .icon {
+        fill: #2563eb;
+    }
+}
+
 .noPaymentMethods-panel {
     border: container("border");
     border-radius: $global-radius;
