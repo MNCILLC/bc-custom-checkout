@@ -33,14 +33,17 @@ export default function FreightDelivery({
 }) {
     const [data, setData] = useState<FreightResponse>();
     const [codes, setCodes] = useState<string[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [loadingPhase, setLoadingPhase] = useState<'preferences' | 'confirmation' | undefined>(
+        'preferences',
+    );
+    const loading = loadingPhase !== undefined;
     const [error, setError] = useState('');
     const latestRead = useRef(0);
     const enabled = !!freightEndpoint();
     const reload = async (reset = true) => {
         const read = ++latestRead.current;
 
-        setLoading(true);
+        setLoadingPhase('preferences');
         setError('');
         setData(undefined);
         onPreferencesLoaded?.(undefined);
@@ -71,7 +74,7 @@ export default function FreightDelivery({
                     : 'Unable to load delivery preferences. Choose a shipping address, then select Reset shipping.',
             );
         } finally {
-            if (read === latestRead.current) setLoading(false);
+            if (read === latestRead.current) setLoadingPhase(undefined);
         }
     };
 
@@ -87,11 +90,15 @@ export default function FreightDelivery({
     const actions = (
         <div className="warehouseDelivery-actions">
             <Button
-                aria-busy={pickup ? undefined : loading}
-                className={pickup ? undefined : 'body-bold warehouseDelivery-getRates'}
+                aria-busy={loading}
+                className={
+                    pickup
+                        ? 'warehouseDelivery-confirmPickup'
+                        : 'body-bold warehouseDelivery-getRates'
+                }
                 disabled={!data || loading || busy || (pickup && ready)}
                 onClick={async () => {
-                    setLoading(true);
+                    setLoadingPhase('confirmation');
                     setError('');
                     onUnready();
                     setShippingQuoteStatus('loading');
@@ -108,7 +115,7 @@ export default function FreightDelivery({
                         onUnready();
                         setError('Delivery options were not confirmed. Please retry.');
                     } finally {
-                        setLoading(false);
+                        setLoadingPhase(undefined);
                     }
                 }}
                 type="button"
@@ -116,7 +123,11 @@ export default function FreightDelivery({
             >
                 {pickup ? (
                     loading ? (
-                        'Checking delivery preferences…'
+                        loadingPhase === 'confirmation' ? (
+                            'Confirming pickup'
+                        ) : (
+                            'Loading pickup preferences'
+                        )
                     ) : ready ? (
                         'Pickup confirmed'
                     ) : (
@@ -214,9 +225,6 @@ export default function FreightDelivery({
                     </div>
                 )}
                 {error && <p role="alert">{error}</p>}
-                {pickup && ready && freightApproved(pickup) && (
-                    <p role="status">Pickup confirmed. Shipping charges cleared.</p>
-                )}
                 {pickup
                     ? actions
                     : shippingActionsTarget && createPortal(actions, shippingActionsTarget)}

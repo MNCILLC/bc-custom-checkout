@@ -138,6 +138,25 @@
     }
 }
 
+// Keep the processing label visible alongside a decorative spinner.
+.warehouseDelivery-confirmPickup[aria-busy="true"]::before {
+    animation: warehouseRateSpin 750ms linear infinite;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    border-top-color: transparent;
+    box-sizing: border-box;
+    content: "";
+    display: inline-block;
+    height: 1em;
+    margin-right: 0.5em;
+    vertical-align: -0.125em;
+    width: 1em;
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
 .warehouseDelivery-getRates > span {
     text-transform: none;
 }
