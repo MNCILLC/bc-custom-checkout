@@ -1,6 +1,8 @@
 import { type CheckoutService } from '@bigcommerce/checkout-sdk/essential';
 import React, { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 
+import CheckoutStartupLoading from '../checkout/CheckoutStartupLoading';
+
 import { getWarehouseCheckout } from './config';
 import {
     cardBillingKey,
@@ -144,6 +146,7 @@ export default function WarehouseValidationGate({
 
     return (
         <>
+            {!ready && !error && !recovery && <CheckoutStartupLoading />}
             {(error || (recovery && !submitting)) && (
                 <div data-test="warehouse-validation" role="alert" style={{ padding: '16px 24px' }}>
                     {recovery && !submitting ? RECOVERY_MESSAGE : error}

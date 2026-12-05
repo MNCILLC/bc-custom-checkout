@@ -8,13 +8,14 @@ import { yieldToMain } from '../../common/utility';
 export const useLoadCheckout = (
     checkoutId: string,
     initialState?: CheckoutInitialState,
-): { isLoadingCheckout: boolean } => {
+): { isLoadingCheckout: boolean; loadError?: Error } => {
     // no reason to subscribe to getCheckout() here because we only use it to set isLoadingCheckout state on mount
     const {
         checkoutService,
         checkoutState: { data },
     } = useCheckout(() => undefined);
     const [isLoadingCheckout, setIsLoadingCheckout] = useState(!data.getCheckout());
+    const [loadError, setLoadError] = useState<Error>();
     const { extensionService } = useExtensions();
 
     const fetchData = async () => {
@@ -54,7 +55,6 @@ export const useLoadCheckout = (
     const hydrateInitialState = async (initialState: CheckoutInitialState) => {
         await yieldToMain();
         await checkoutService.hydrateInitialState(initialState);
-        setIsLoadingCheckout(false);
     };
 
     useEffect(() => {
@@ -62,17 +62,25 @@ export const useLoadCheckout = (
             return;
         }
 
-        if (!initialState) {
-            // If the initial data has not been preloaded from the server, we need to make API calls to fetch it.
-            fetchDataWithRetry()
-                .then(() => setIsLoadingCheckout(false))
-                .catch((error) => {
-                    throw error;
-                });
-        } else {
-            hydrateInitialState(initialState);
-        }
+        let active = true;
+        // Surface async failures through the existing error boundary, replacing the spinner.
+        const loading = initialState ? hydrateInitialState(initialState) : fetchDataWithRetry();
+
+        void loading
+            .then(() => {
+                if (active) setIsLoadingCheckout(false);
+            })
+            .catch((error: unknown) => {
+                if (active)
+                    setLoadError(
+                        error instanceof Error ? error : new Error('Checkout could not load.'),
+                    );
+            });
+
+        return () => {
+            active = false;
+        };
     }, []);
 
-    return { isLoadingCheckout };
+    return { isLoadingCheckout, loadError };
 };

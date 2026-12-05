@@ -11,6 +11,7 @@ jest.mock('@bigcommerce/checkout/contexts');
 describe('useLoadCheckout', () => {
     const mockCheckoutService = {
         loadCheckout: jest.fn(),
+        hydrateInitialState: jest.fn(),
     };
     const mockExtensionService = {
         loadExtensions: jest.fn(),
@@ -54,26 +55,49 @@ describe('useLoadCheckout', () => {
         });
     });
 
-    it('should throw an error after maximum retries', async () => {
+    it('reports an error after maximum retries so the spinner can be replaced', async () => {
         mockCheckoutService.loadCheckout.mockRejectedValue(new Error('Network error'));
 
-        try {
-            renderHook(() => useLoadCheckout(checkoutId));
+        const { result } = renderHook(() => useLoadCheckout(checkoutId));
+
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(6000);
+        });
+        expect(mockCheckoutService.loadCheckout).toHaveBeenCalledTimes(3);
+        expect(result.current.loadError?.message).toBe(
+            'Failed to load checkout after 3 attempts, please try again.',
+        );
+    });
+
+    it('finishes loading after checkout and extensions resolve', async () => {
+        const { result } = renderHook(() => useLoadCheckout(checkoutId));
+
+        await act(async () => {
+            await Promise.resolve();
+        });
+        expect(result.current.isLoadingCheckout).toBe(false);
+        expect(result.current.loadError).toBeUndefined();
+    });
+
+    it.each([false, true])(
+        'finishes or reports failed initial-state hydration: %s',
+        async (failed) => {
+            const error = new Error('Hydration failed');
+
+            if (failed) mockCheckoutService.hydrateInitialState.mockRejectedValue(error);
+            else mockCheckoutService.hydrateInitialState.mockResolvedValue(undefined);
+
+            const { result } = renderHook(() => useLoadCheckout(checkoutId, {}));
 
             await act(async () => {
-                jest.advanceTimersByTime(2000);
-                await Promise.resolve();
-
-                jest.advanceTimersByTime(4000);
-                await Promise.resolve();
-
-                jest.advanceTimersByTime(9000);
-                await Promise.resolve();
+                await jest.advanceTimersByTimeAsync(10);
             });
-        } catch {
-            expect(mockCheckoutService.loadCheckout).toHaveBeenCalledTimes(3);
-        }
-    });
+            expect(mockCheckoutService.hydrateInitialState).toHaveBeenCalledTimes(1);
+            expect(result.current.loadError).toBe(failed ? error : undefined);
+            expect(result.current.isLoadingCheckout).toBe(failed);
+            expect(mockCheckoutService.loadCheckout).not.toHaveBeenCalled();
+        },
+    );
 
     it('does not load checkout if initial state is already loaded', async () => {
         const mockCheckoutState = {

@@ -7,11 +7,11 @@ import React from 'react';
 
 import { useThemeContext } from '@bigcommerce/checkout/contexts';
 import { type ErrorLogger } from '@bigcommerce/checkout/error-handling-utils';
-import { CheckoutPageSkeleton } from '@bigcommerce/checkout/ui';
 
 import { type EmbeddedCheckoutStylesheet } from '../embeddedCheckout';
 
 import CheckoutPage from './CheckoutPage';
+import CheckoutStartupLoading from './CheckoutStartupLoading';
 import type CheckoutSupport from './CheckoutSupport';
 import { useLoadCheckout } from './hooks';
 
@@ -28,11 +28,13 @@ export interface CheckoutInitializerProps {
 
 const CheckoutInitializer: React.FC<CheckoutInitializerProps> = (props) => {
     const { checkoutId, initialState } = props;
-    const { isLoadingCheckout } = useLoadCheckout(checkoutId, initialState);
+    const { isLoadingCheckout, loadError } = useLoadCheckout(checkoutId, initialState);
     const { enhancedThemeV1 } = useThemeContext();
 
+    if (loadError) throw loadError;
+
     if (isLoadingCheckout) {
-        return <CheckoutPageSkeleton />;
+        return <CheckoutStartupLoading />;
     }
 
     return (

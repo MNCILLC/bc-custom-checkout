@@ -18,6 +18,7 @@ import { RECOVERY_MESSAGE, submissionNeedsReview } from '../warehouse/recovery';
 import { RecoveryUnavailableError, validateCurrentWarehouse } from '../warehouse/validation';
 
 import { type CheckoutAppProps } from './CheckoutApp';
+import { createStartupLoading } from './startupLoading';
 import { initWhyDidYouRender } from './wdyr';
 
 export type RenderCheckoutOptions = Omit<CheckoutAppProps, 'resolvedStockWarning'>;
@@ -57,7 +58,7 @@ export default function renderCheckout({
         unmountComponentAtNode(container);
 
         const recovery = recoveryRequired();
-        const notice = document.createElement('div');
+        const notice = failed || recovery ? document.createElement('div') : createStartupLoading();
 
         const failureMessage =
             error instanceof RecoveryUnavailableError ||

@@ -154,8 +154,11 @@ async function exchangeHandoff(
         );
 
         if (notice) {
-            notice.textContent =
+            const hint = document.createElement('span');
+
+            hint.textContent =
                 'Connecting to local Catalyst. If your browser asks, allow this site to access apps on this device.';
+            notice.appendChild(hint);
         }
 
         // Resolve device permission before requesting the shopper's short-lived identity.

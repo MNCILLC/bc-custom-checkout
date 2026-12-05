@@ -165,7 +165,7 @@ it('keeps the form usable during polling, then blocks on a stock shortage until 
                 </button>
             </Gate>,
         );
-        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Loading checkout…');
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 
         const notes = await screen.findByRole('textbox', { name: 'Order notes' });

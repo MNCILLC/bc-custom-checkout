@@ -75,11 +75,13 @@ afterEach(() => {
 it('mounts only after an authenticated validation response', async () => {
     await act(async () => {
         mount();
-        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        expect(screen.getByRole('status')).toHaveTextContent('Loading checkout…');
+        expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
         expect(app()).not.toHaveBeenCalled();
     });
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(app()).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });
 it.each([
     'missing',
