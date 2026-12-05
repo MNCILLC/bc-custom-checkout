@@ -220,7 +220,10 @@ describe('Payment step', () => {
                 };
             }
 
-            checkoutService = checkout.use(CheckoutPreset.CheckoutWithShippingAndBilling);
+            mockEnsureBillingAddressSaved = jest.fn<Promise<boolean>, []>().mockResolvedValue(true);
+            checkoutService = checkout.use(CheckoutPreset.CheckoutWithShippingAndBilling, {
+                config: enhancedThemeV1Config,
+            });
 
             const nativeSubmit = jest.spyOn(checkoutService, 'submitOrder');
             const guard = jest
@@ -234,6 +237,9 @@ describe('Payment step', () => {
                 await waitFor(() => expect(guard).toHaveBeenCalledTimes(1));
                 expect(nativeSubmit).not.toHaveBeenCalled();
                 expect(custom).not.toHaveBeenCalled();
+                await waitFor(() =>
+                    expect(screen.queryByTestId('loading-overlay')).not.toBeInTheDocument(),
+                );
                 expect(
                     await screen.findByText('Warehouse changed. Return to cart.'),
                 ).toBeInTheDocument();
@@ -408,11 +414,15 @@ describe('Payment step', () => {
                     { ...grant, allowSubmission: false },
                 ]),
             );
+
             const card = await screen.findByRole('radio', { name: /standard card/i });
+
             await waitFor(() => expect(card).toBeChecked());
             expect(screen.getByRole('button', { name: /place order/i })).toBeDisabled();
             expect(paymentGrants()?.map((method) => method.methodId)).toEqual(['bankdeposit']);
+
             const achOption = screen.getByRole('radio', { name: /^ACH$/i });
+
             await userEvent.click(achOption);
             expect(achOption).toBeChecked();
             Object.assign(fixture.billingAddress, savedBilling);
@@ -426,8 +436,10 @@ describe('Payment step', () => {
                 await screen.findByRole('radio', { name: /standard card/i }),
             ).toBeInTheDocument();
             expect(screen.queryByRole('radio', { name: /^Check$/i })).not.toBeInTheDocument();
+
             const cheque = { ...grant, methodId: 'cheque' };
             const ach = { ...grant, methodId: 'bankdeposit' };
+
             await act(async () => acceptPaymentGrants([grant, cheque, ach]));
             expect(await screen.findByRole('radio', { name: /^Check$/i })).toBeEnabled();
             expect(screen.getByRole('radio', { name: /^ACH$/i })).toBeEnabled();
@@ -749,6 +761,8 @@ describe('Payment step', () => {
         expect(mockEnsureBillingAddressSaved).toHaveBeenCalled();
         expect(submitOrderSpy).not.toHaveBeenCalled();
         expect(replaceLocation).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('loading-overlay')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /place order/i })).toBeEnabled();
     });
 
     describe('when saving the billing address on submit changes the total (enhancedThemeV1)', () => {
@@ -799,6 +813,10 @@ describe('Payment step', () => {
             // The alert scrolls last, so the methods reload doesn't pull the page away.
             await waitFor(() => expect(scrollIntoViewMock).toHaveBeenCalled());
             expect(scrollIntoViewMock.mock.instances.at(-1)).toBe(alert);
+            await waitFor(() =>
+                expect(screen.queryByTestId('loading-overlay')).not.toBeInTheDocument(),
+            );
+            expect(screen.getByRole('button', { name: /place order/i })).toBeEnabled();
         });
 
         it('places the order on the next click once the total is unchanged', async () => {
@@ -931,6 +949,100 @@ describe('Payment step', () => {
                 screen.getByRole('button', { name: /place order/i }).hasAttribute('disabled'),
             ).toBeTruthy(),
         );
+    });
+
+    it('keeps the overlay from billing save through verification and order submission', async () => {
+        checkoutService = checkout.use(CheckoutPreset.CheckoutWithShippingAndBilling, {
+            config: enhancedThemeV1Config,
+        });
+
+        let finishBilling!: (valid: boolean) => void;
+        let finishVerification!: () => void;
+        let finishOrder!: () => void;
+        const verification = new Promise<void>((resolve) => {
+            finishVerification = resolve;
+        });
+        const order = new Promise<void>((resolve) => {
+            finishOrder = resolve;
+        });
+
+        mockEnsureBillingAddressSaved = jest.fn(
+            () =>
+                new Promise<boolean>((resolve) => {
+                    finishBilling = resolve;
+                }),
+        );
+
+        const guard = jest
+            .spyOn(warehouseSubmission, 'submitWithWarehouseValidation')
+            .mockImplementation(async (_service, prepare, execute) => {
+                if (!(await prepare())) return;
+                await verification;
+
+                return execute();
+            });
+        const submitOrder = jest
+            .spyOn(checkoutService, 'submitOrder')
+            .mockImplementation(async () => {
+                await order;
+
+                return checkoutService.getState();
+            });
+
+        try {
+            render(<CheckoutTest {...defaultProps} />);
+            await checkout.waitForPaymentStep();
+            await userEvent.click(screen.getByRole('button', { name: /place order/i }));
+
+            const overlay = await screen.findByTestId('loading-overlay');
+
+            expect(screen.getByRole('button', { name: /place order/i })).toBeDisabled();
+            await act(async () => finishBilling(true));
+            expect(submitOrder).not.toHaveBeenCalled();
+            expect(screen.getByTestId('loading-overlay')).toBe(overlay);
+
+            await act(async () => finishVerification());
+            expect(submitOrder).toHaveBeenCalledTimes(1);
+            // This mock leaves every SDK loading flag false, exposing the original gap.
+            expect(checkoutService.getState().statuses.isSubmittingOrder()).toBe(false);
+            expect(screen.getByTestId('loading-overlay')).toBe(overlay);
+
+            await act(async () => finishOrder());
+            await waitFor(() =>
+                expect(replaceLocation).toHaveBeenCalledWith('/order-confirmation'),
+            );
+            expect(screen.queryByRole('button', { name: /place order/i })).not.toBeInTheDocument();
+        } finally {
+            guard.mockRestore();
+            submitOrder.mockRestore();
+        }
+    });
+
+    it('clears the submission overlay after a payment error and allows retry', async () => {
+        checkoutService = checkout.use(CheckoutPreset.CheckoutWithShippingAndBilling, {
+            config: enhancedThemeV1Config,
+        });
+        mockEnsureBillingAddressSaved = jest.fn<Promise<boolean>, []>().mockResolvedValue(true);
+
+        const submitOrder = jest
+            .spyOn(checkoutService, 'submitOrder')
+            .mockRejectedValue(new Error('Payment could not be completed.'));
+
+        try {
+            render(<CheckoutTest {...defaultProps} />);
+            await checkout.waitForPaymentStep();
+            await userEvent.click(screen.getByRole('button', { name: /place order/i }));
+            await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(1));
+            await waitFor(() =>
+                expect(screen.queryByTestId('loading-overlay')).not.toBeInTheDocument(),
+            );
+            expect(screen.getByRole('button', { name: /place order/i })).toBeEnabled();
+            expect(replaceLocation).not.toHaveBeenCalled();
+            await userEvent.click(screen.getByRole('button', { name: /place order/i }));
+            await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
+        } finally {
+            submitOrder.mockRestore();
+        }
     });
 
     it('overlays the payment form while the order is being placed (enhancedThemeV1)', async () => {

@@ -202,6 +202,8 @@ const Payment = (
         PaymentMethodsRefreshAlertData | undefined
     >();
     const [isPriceChangedAlertVisible, setIsPriceChangedAlertVisible] = useState(false);
+    const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+    const submissionInProgressRef = useRef(false);
 
     const { methods, defaultMethod, retainHostedPaymentFields } = useHostedPaymentFields(
         props.cart?.id,
@@ -495,8 +497,15 @@ const Payment = (
     };
 
     const handleSubmit = async (values: PaymentFormValues) => {
+        if (submissionInProgressRef.current) return;
+
+        submissionInProgressRef.current = true;
+        setIsSubmittingPayment(true);
+
+        let completed = false;
+
         try {
-            await submitWithWarehouseValidation(
+            const submitted = await submitWithWarehouseValidation(
                 checkoutService,
                 async () => {
                     // Ensure any pending enhancedThemeV1 billing edit is saved before placing
@@ -549,10 +558,19 @@ const Payment = (
                 (cartId, methodId) =>
                     retainHostedPaymentFields(cartId, methodId, selectedMethodRef.current),
             );
+
+            completed = submitted === true;
         } catch (error) {
             props.onUnhandledError?.(
                 error instanceof Error ? error : new Error('Checkout verification failed.'),
             );
+        } finally {
+            // Keep the overlay through the confirmation handoff. Validation/review stops,
+            // payment failures, and completed custom callbacks must allow another attempt.
+            if (!completed) {
+                submissionInProgressRef.current = false;
+                setIsSubmittingPayment(false);
+            }
         }
     };
 
@@ -627,6 +645,8 @@ const Payment = (
                 analyticsTracker.paymentComplete();
 
                 onSubmit(order?.orderId);
+
+                return true;
             } catch (error) {
                 analyticsTracker.paymentRejected();
 
@@ -773,6 +793,7 @@ const Payment = (
                     .map(({ id }) => id);
 
                 updatedState = await checkoutService.loadPaymentMethodByIds([...offline, cardId]);
+
                 if (offline.some((id) => !updatedState.data.getPaymentMethod(id))) {
                     updatedState = await loadPaymentMethods();
                 }
@@ -1073,7 +1094,7 @@ const Payment = (
             props.isUpdatingBillingAddress ||
             props.isUpdatingCheckout);
     const isReloadingPaymentMethods = props.isLoadingPaymentMethods;
-    const isPlacingOrder = enhancedThemeV1 && props.isSubmittingOrder;
+    const isPlacingOrder = enhancedThemeV1 && (isSubmittingPayment || props.isSubmittingOrder);
 
     return (
         <PaymentContext.Provider value={getContextValue()}>
@@ -1111,6 +1132,7 @@ const Payment = (
                         shouldDisableSubmit={
                             (uniqueSelectedMethodId &&
                                 state.shouldDisableSubmit[uniqueSelectedMethodId]) ||
+                            isSubmittingPayment ||
                             isBillingFormBusy ||
                             isReloadingPaymentMethods ||
                             undefined
