@@ -79,6 +79,8 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
     const [transition, setTransition] = useState<{
         kind: 'fulfillment' | 'preferences';
         cartId: string;
+        revision?: string;
+        pickupConsignment?: Consignment;
         shippingAddress?: Consignment['shippingAddress'];
     }>();
     const switching = transition !== undefined;
@@ -119,6 +121,14 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
     );
 
     const matchingPickup = isPickup && warehouseConsignmentsValid(consignments);
+    // Keep the confirmed pickup panel mounted while the SDK replaces its record.
+    // This snapshot is for display only; continuation still requires live validation.
+    const pickupDuringConfirmation =
+        transition?.cartId === checkout?.id && transition?.revision === revision
+            ? transition?.pickupConsignment
+            : undefined;
+    const displayedPickup = matchingPickup ? consignments[0] : pickupDuringConfirmation;
+    const displayPickupSelected = isPickup || !!pickupDuringConfirmation;
 
     const resumePickup = matchingPickup && hasRestoredPickupReview(consignments[0].id);
 
@@ -164,6 +174,14 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
         setTransition({
             kind: isPickup !== pickup ? 'fulfillment' : 'preferences',
             cartId: checkout.id,
+            revision,
+            pickupConsignment:
+                pickup && matchingPickup
+                    ? {
+                          ...consignments[0],
+                          shippingAddress: { ...consignments[0].shippingAddress },
+                      }
+                    : undefined,
             shippingAddress:
                 !pickup && !isPickup && consignments.length === 1
                     ? shipping?.shippingAddress
@@ -272,7 +290,7 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
             onPreferencesLoaded={setLoadedPreferences}
             onReady={() => setFreightReady(true)}
             onUnready={() => setFreightReady(false)}
-            pickup={isPickup || !warehouse?.allowShipping}
+            pickup={displayPickupSelected || !warehouse?.allowShipping}
             ready={freightReady}
             shippingActionsTarget={freightActionsTarget}
         />
@@ -295,7 +313,7 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
             <WarehouseFulfillmentOptions
                 busy={!preferencesLoaded || switching || addressBusy}
                 onChange={changeFulfillment}
-                pickup={isPickup}
+                pickup={displayPickupSelected}
                 shippingPrice={
                     freightReady && consignments.some((item) => item.selectedShippingOption) ? (
                         <ShopperCurrency amount={checkout.shippingCostTotal} />
@@ -303,14 +321,18 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
                 }
                 warehouse={warehouse}
             />
-            {switching && <p role="status">Updating fulfillment…</p>}
+            {switching && (transition?.kind === 'fulfillment' || !displayPickupSelected) && (
+                <p role="status">Updating fulfillment…</p>
+            )}
             {switchError && <p role="alert">{switchError}</p>}
         </>
     );
 
     if (
         warehouse &&
-        ((!warehouse.allowShipping && !matchingPickup) || (isPickup && !matchingPickup))
+        !displayedPickup &&
+        ((!warehouse.allowShipping && !matchingPickup) ||
+            (displayPickupSelected && !matchingPickup))
     ) {
         return (
             <CheckoutStep {...step} heading={heading} onEdit={onEdit} onExpanded={onExpanded}>
@@ -334,8 +356,8 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
         );
     }
 
-    if (matchingPickup) {
-        const address = consignments[0].shippingAddress;
+    if (displayedPickup) {
+        const address = displayedPickup.shippingAddress;
 
         const details = (
             <div className="body-regular" data-test="warehouse-pickup-summary">
@@ -361,7 +383,7 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
                 <button
                     className="button button--primary optimizedCheckout-buttonPrimary"
                     data-test="warehouse-pickup-continue"
-                    disabled={switching || !freightReady}
+                    disabled={switching || !matchingPickup || !freightReady}
                     onClick={() => {
                         rememberPickupReview(consignments[0].id);
                         navigateNextStep(false);
