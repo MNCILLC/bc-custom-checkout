@@ -4,8 +4,6 @@ import React, { type FunctionComponent, memo, useCallback, useMemo } from 'react
 
 import { useCheckout, useLocale, useThemeContext } from '@bigcommerce/checkout/contexts';
 import {
-    Alert,
-    AlertType,
     Checklist,
     ChecklistItem,
     LoadingOverlay,
@@ -13,6 +11,7 @@ import {
 } from '@bigcommerce/checkout/ui';
 
 import { connectFormik, type ConnectFormikProps } from '../../common/form';
+import CardPaymentHelp from '../CardPaymentHelp';
 
 import CustomChecklistItem from './CustomChecklistItem';
 import getPaymentMethodName from './getPaymentMethodName';
@@ -236,15 +235,7 @@ const PaymentMethodListItem: FunctionComponent<PaymentMethodListItemProps> = ({
             {isSelected &&
                 (method.method === PaymentMethodType.CreditCard ||
                     method.type === PaymentMethodProviderType.Api ||
-                    method.initializationStrategy?.type === 'card_ui') && (
-                    <li className="creditCardPaymentHelp">
-                        <Alert testId="credit-card-payment-help" type={AlertType.Info}>
-                            If you have trouble with a card payment, don't worry. You can still
-                            place an order and reserve your stock. Just select "Check" as your
-                            payment method and a sales rep will contact you to arrange payment.
-                        </Alert>
-                    </li>
-                )}
+                    method.initializationStrategy?.type === 'card_ui') && <CardPaymentHelp />}
         </>
     );
 };
