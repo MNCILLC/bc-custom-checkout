@@ -78,6 +78,7 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
     const isPickup = isWarehousePickup(consignments);
     const [transition, setTransition] = useState<{
         kind: 'fulfillment' | 'preferences';
+        requestedPickup: boolean;
         cartId: string;
         revision?: string;
         pickupConsignment?: Consignment;
@@ -129,6 +130,14 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
             : undefined;
     const displayedPickup = matchingPickup ? consignments[0] : pickupDuringConfirmation;
     const displayPickupSelected = isPickup || !!pickupDuringConfirmation;
+    // The radio reflects the requested choice immediately; panels and validation still
+    // use confirmed checkout data. Clearing the transition restores that selection.
+    const pendingPickup =
+        transition?.kind === 'fulfillment' &&
+        transition.cartId === checkout?.id &&
+        transition.revision === revision
+            ? transition.requestedPickup
+            : undefined;
 
     const resumePickup = matchingPickup && hasRestoredPickupReview(consignments[0].id);
 
@@ -173,6 +182,7 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
         // The SDK briefly drops the address between deleting and recreating the consignment.
         setTransition({
             kind: isPickup !== pickup ? 'fulfillment' : 'preferences',
+            requestedPickup: pickup,
             cartId: checkout.id,
             revision,
             pickupConsignment:
@@ -313,7 +323,7 @@ const ShippingStep: React.FC<ShippingStepProps> = ({
             <WarehouseFulfillmentOptions
                 busy={!preferencesLoaded || switching || addressBusy}
                 onChange={changeFulfillment}
-                pickup={displayPickupSelected}
+                pickup={pendingPickup ?? displayPickupSelected}
                 shippingPrice={
                     freightReady && consignments.some((item) => item.selectedShippingOption) ? (
                         <ShopperCurrency amount={checkout.shippingCostTotal} />

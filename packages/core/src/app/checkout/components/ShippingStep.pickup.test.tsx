@@ -227,3 +227,83 @@ it.each([true, false])(
         expect(screen.getByRole('status')).toHaveTextContent('Updating fulfillment…');
     },
 );
+
+it.each([true, false])(
+    'selects the requested mode immediately and keeps it selected while switching from pickup=%s',
+    async (initialPickup) => {
+        const { checkout, pickup, service, deletion, creation, approval, update } =
+            setup(initialPickup);
+        const verification = deferred();
+
+        jest.mocked(validation.validateCurrentWarehouse).mockReturnValueOnce(verification.promise);
+        sessionStorage.setItem(
+            `warehouse-preview-address:${checkout.id}`,
+            JSON.stringify(getConsignment().shippingAddress),
+        );
+
+        const target = () =>
+            screen.getByRole('radio', {
+                name: initialPickup ? /^Ship/ : /Pickup at Warehouse/,
+            });
+        const previous = () =>
+            screen.getByRole('radio', {
+                name: initialPickup ? /Pickup at Warehouse/ : /^Ship/,
+            });
+
+        await waitFor(() => expect(target()).toBeEnabled());
+        fireEvent.click(target());
+        expect(target()).toBeChecked();
+        expect(previous()).not.toBeChecked();
+        expect(target()).toBeDisabled();
+        expect(previous()).toBeDisabled();
+        expect(service.deleteConsignment).not.toHaveBeenCalled();
+
+        await act(async () => verification.resolve());
+        update([]);
+        expect(target()).toBeChecked();
+        await act(async () => deletion.resolve());
+        expect(service.createConsignments).toHaveBeenCalledTimes(1);
+        update(initialPickup ? [getConsignment()] : [pickup]);
+        await act(async () => creation.resolve());
+        expect(target()).toBeChecked();
+        expect(target()).toBeDisabled();
+        await act(async () => approval.resolve());
+        expect(target()).toBeChecked();
+        expect(previous()).not.toBeChecked();
+        expect(target()).toBeEnabled();
+        expect(previous()).toBeEnabled();
+    },
+);
+
+it.each([true, false])(
+    'restores the confirmed radio selection after a failed switch from pickup=%s',
+    async (initialPickup) => {
+        const { pickup, service, deletion, recovery, update } = setup(initialPickup);
+        const target = () =>
+            screen.getByRole('radio', {
+                name: initialPickup ? /^Ship/ : /Pickup at Warehouse/,
+            });
+        const previous = () =>
+            screen.getByRole('radio', {
+                name: initialPickup ? /Pickup at Warehouse/ : /^Ship/,
+            });
+
+        await waitFor(() => expect(target()).toBeEnabled());
+        fireEvent.click(target());
+        expect(target()).toBeChecked();
+        await waitFor(() => expect(service.deleteConsignment).toHaveBeenCalled());
+        update([]);
+        await act(async () => deletion.reject(new Error('Fulfillment update failed.')));
+        expect(service.loadCheckout).toHaveBeenCalled();
+        expect(target()).toBeChecked();
+        expect(target()).toBeDisabled();
+        expect(previous()).toBeDisabled();
+        update(initialPickup ? [pickup] : [getConsignment()]);
+        await act(async () => recovery.resolve());
+        expect(previous()).toBeChecked();
+        expect(target()).not.toBeChecked();
+        expect(previous()).toBeEnabled();
+        expect(target()).toBeEnabled();
+        expect(screen.getByText('Fulfillment update failed.')).toBeVisible();
+    },
+);
