@@ -7,6 +7,7 @@ import renderCheckout, { type RenderCheckoutOptions } from './renderCheckout';
 
 let CheckoutApp: FunctionComponent<CheckoutAppProps>;
 let publicPath: string;
+let stylesheetPublicPath: string;
 
 jest.mock('@welldone-software/why-did-you-render', () => jest.fn());
 
@@ -20,6 +21,12 @@ jest.mock('../common/bundler', () => {
     return {
         configurePublicPath,
     };
+});
+
+jest.mock('../../scss/App.scss', () => {
+    stylesheetPublicPath = publicPath;
+
+    return {};
 });
 
 jest.mock('./CheckoutApp', () => {
@@ -57,6 +64,7 @@ describe('renderCheckout()', () => {
         renderCheckout(options);
 
         expect(configurePublicPath).toHaveBeenCalledWith(options.publicPath);
+        expect(stylesheetPublicPath).toEqual(options.publicPath);
 
         expect(container.innerHTML).toEqual(options.publicPath);
     });

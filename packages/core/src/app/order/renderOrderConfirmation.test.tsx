@@ -63,6 +63,15 @@ describe('renderOrderConfirmation()', () => {
         expect(container.innerHTML).toEqual(options.publicPath);
     });
 
+    it('clears saved warehouse authorization when displaying order confirmation', () => {
+        window.sessionStorage.setItem(
+            'warehouse-checkout-authorization:v1',
+            JSON.stringify({ cartId: 'completed' }),
+        );
+        renderOrderConfirmation(options);
+        expect(window.sessionStorage.getItem('warehouse-checkout-authorization:v1')).toBeNull();
+    });
+
     it('passes props to app component', () => {
         renderOrderConfirmation(options);
 

@@ -48,6 +48,7 @@ const mount = () =>
 const app = () => require('./CheckoutApp').default as jest.Mock;
 
 beforeEach(() => {
+    window.sessionStorage.clear();
     process.env.WAREHOUSE_CHECKOUT_MODE = 'staging';
     process.env.WAREHOUSE_CHECKOUT_STORES = JSON.stringify(stores);
     window.warehouseCheckout = JSON.parse(JSON.stringify(config)) as WarehouseCheckoutConfig;
@@ -64,6 +65,7 @@ beforeEach(() => {
     });
 });
 afterEach(() => {
+    window.sessionStorage.clear();
     delete window.warehouseCheckout;
     global.fetch = originalFetch;
     if (originalMode === undefined) delete process.env.WAREHOUSE_CHECKOUT_MODE;
@@ -239,7 +241,7 @@ it('authorizes without runner injection, validates on the server, then mounts wi
         await act(async () => mount());
         expect(app()).not.toHaveBeenCalled();
         expect(global.fetch).not.toHaveBeenCalled();
-        await act(async () => screen.getByRole('button', { name: 'Continue securely' }).click());
+        await act(async () => screen.getByRole('button', { name: 'Proceed to Checkout' }).click());
 
         const url = new URL(open.mock.calls[0][0] as string);
 
@@ -289,7 +291,7 @@ it('runner-independent initialization still blocks stale server authorization an
 
     try {
         await act(async () => mount());
-        await act(async () => screen.getByRole('button', { name: 'Continue securely' }).click());
+        await act(async () => screen.getByRole('button', { name: 'Proceed to Checkout' }).click());
 
         const url = new URL(open.mock.calls[0][0] as string);
 
@@ -313,7 +315,7 @@ it('runner-independent initialization still blocks stale server authorization an
             screen.getByRole('button', { name: 'Retry warehouse authorization' }).click(),
         );
         expect(window.warehouseCheckout).toBeUndefined();
-        expect(screen.getByRole('button', { name: 'Continue securely' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Proceed to Checkout' })).toBeInTheDocument();
     } finally {
         open.mockRestore();
     }

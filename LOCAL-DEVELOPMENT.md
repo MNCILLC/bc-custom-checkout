@@ -7,7 +7,7 @@ npm run dev
 
 This starts webpack on port 8080, loading the ignored `.env.local`. Visit Catalyst at http://localhost:3000 and enter checkout from its cart. Do not open port 8080 as a standalone shopping page: BigCommerce supplies the checkout session and native API context on its checkout origin.
 
-The sandbox Catalyst channel loads `http://localhost:8080/auto-loader-dev.js`. Checkout uses enhanced styling, native pickup/shipping and the Checkout SDK. Local order submission remains blocked. Chrome may request permission for the sandbox checkout site to access localhost. Continue securely opens the authenticated storefront initialization popup; it closes after cart authorization.
+The sandbox Catalyst channel loads `http://localhost:8080/auto-loader-dev.js`. Checkout uses enhanced styling, native pickup/shipping and the Checkout SDK. Local order submission remains blocked. Chrome may request permission for the sandbox checkout site to access localhost. Proceed to Checkout opens the authenticated storefront initialization popup; it closes after cart authorization.
 
 Public configuration uses `WAREHOUSE_CHECKOUT_MODE=development` and `WAREHOUSE_CHECKOUT_STORES`, a JSON array mapping each checkoutOrigin to its validationEndpoint and initializationEndpoint. No BigCommerce access token or Redis credential belongs in this repository's browser configuration. Store-specific secrets and warehouse mappings are owned by the storefront/backend. The checkout has no imports or build dependency on Catalyst.
 
@@ -50,7 +50,7 @@ the trailing slash if required. Keep the existing `initializationEndpoint` for
 manual authorization. Deploy the compatible loader before enabling Catalyst's
 `WAREHOUSE_ONE_CLICK_ENABLED=true` and its server-side app credentials.
 
-New cart handoffs use Continue securely when the Catalyst flag is unset or false.
+New cart handoffs use Proceed to Checkout when the Catalyst flag is unset or false.
 For rollback, disable that flag first. A checkout already holding a one-click
 reference can return to the cart and open Checkout again. Both purchase opt-ins
 are independent of one-click and default to off.
@@ -60,5 +60,14 @@ The redirect carries its random ID in the URL fragment. Hosted checkout reads Bi
 Current Customer token and sends it to the configured validation backend for a single exchange.
 The backend checks the cart owner, channel, warehouse revision, items and stock. Starting a new
 handoff or switching warehouse carts invalidates the previous attempt. A stale handoff requires
-returning to the cart. A direct checkout visit or a reload after successful initialization uses
-the existing Continue securely flow. The development purchase block still applies.
+returning to the cart. Refreshes with valid saved authorization resume through server revalidation.
+A direct visit without saved authorization uses Proceed to Checkout. The development purchase
+block still applies.
+
+## Checkout refresh authorization
+
+After successful server validation, checkout saves a minimal warehouse authorization in the checkout tab's `sessionStorage`. Refreshing the same cart restores it only when its original expiry and configured Catalyst endpoint still match, then calls the existing validator before mounting checkout. The original 30-minute expiry is never extended. Restored checkout loads fresh data rather than hydrating the old page snapshot.
+
+Missing, expired, malformed, mismatched or unavailable storage falls back to the primary-styled **Proceed to Checkout** button and the existing storefront authorization popup. A new URL handoff takes precedence over storage. Rejected validation discards saved authorization and retains the existing error/retry guidance; inventory shortages and order-recovery warnings remain blocking. Only the warehouse credential is saved; shopper identity tokens, card data, and payment grants are not. Order-attempt review and order confirmation clear the saved credential without clearing recovery protection.
+
+The implementation changes checkout only; it uses the existing Catalyst validation API and does not change the configured Sandbox Cowboy checkout loader URL.

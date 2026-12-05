@@ -50,7 +50,7 @@ const recovery = (changes = {}) => ({
 });
 
 async function authorize() {
-    await act(async () => screen.getByRole('button', { name: 'Continue securely' }).click());
+    await act(async () => screen.getByRole('button', { name: 'Proceed to Checkout' }).click());
 
     await popupReply({ warehouseCheckout: config });
 }
@@ -77,11 +77,12 @@ async function popupReply(payload: object) {
 function expectReview() {
     expect(screen.getByRole('alert')).toHaveTextContent(RECOVERY_MESSAGE);
     expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Continue securely' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Proceed to Checkout' })).not.toBeInTheDocument();
     expect(app()).not.toHaveBeenCalled();
 }
 
 beforeEach(() => {
+    window.sessionStorage.clear();
     config = {
         version: 1,
         preview: true,
@@ -118,6 +119,7 @@ beforeEach(() => {
     global.fetch = jest.fn().mockImplementation(async () => success());
 });
 afterEach(() => {
+    window.sessionStorage.clear();
     cancelWarehouseInitialization();
     delete window.warehouseCheckout;
     window.localStorage.clear();
@@ -295,7 +297,7 @@ it('displays the authenticated shortage after reload and mounts after a single s
             initialState: {},
         }),
     );
-    await act(async () => screen.getByRole('button', { name: 'Continue securely' }).click());
+    await act(async () => screen.getByRole('button', { name: 'Proceed to Checkout' }).click());
     await popupReply({ error: 'INVENTORY_CONFLICT', message });
     expect(screen.getByRole('alert')).toHaveTextContent(message);
     expect(app()).not.toHaveBeenCalled();
@@ -303,7 +305,7 @@ it('displays the authenticated shortage after reload and mounts after a single s
 
     await act(async () => screen.getByRole('button', { name: 'Retry verification' }).click());
     expect(open).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText('Continue securely')).not.toBeInTheDocument();
+    expect(screen.queryByText('Proceed to Checkout')).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(message);
     expect(screen.queryByText(/Verifying your warehouse and inventory/)).not.toBeInTheDocument();
     await popupReply({ warehouseCheckout: config });

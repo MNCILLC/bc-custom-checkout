@@ -278,7 +278,8 @@ export function initializeWarehouseCheckout(
     const button = document.createElement('button');
 
     button.type = 'button';
-    button.textContent = 'Continue securely';
+    button.textContent = 'Proceed to Checkout';
+    button.className = 'button button--primary optimizedCheckout-buttonPrimary';
     container.appendChild(button);
 
     return new Promise((resolve, reject) => {

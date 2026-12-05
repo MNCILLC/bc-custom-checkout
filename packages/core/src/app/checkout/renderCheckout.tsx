@@ -2,6 +2,11 @@ import React from 'react';
 import { render, unmountComponentAtNode } from 'react-dom';
 
 import { configurePublicPath } from '../common/bundler';
+import {
+    clearWarehouseAuthorization,
+    rememberWarehouseAuthorization,
+    restoreWarehouseAuthorization,
+} from '../warehouse/authorizationStorage';
 import { getWarehouseCheckout, validateWarehouseCheckout } from '../warehouse/config';
 import { getWarehouseDeployment } from '../warehouse/deployment';
 import { restorePickupReview } from '../warehouse/freight';
@@ -35,6 +40,7 @@ export default function renderCheckout({
     installPurchaseGuards();
 
     const container = document.getElementById(containerId);
+    let configuredPublicPath = publicPath;
 
     if (!container) throw new Error('Checkout container is unavailable.');
 
@@ -76,6 +82,7 @@ export default function renderCheckout({
             const retry = document.createElement('button');
 
             retry.type = 'button';
+            retry.className = 'button button--primary optimizedCheckout-buttonPrimary';
 
             const stockConflict = error instanceof WarehouseInventoryConflict;
 
@@ -86,6 +93,7 @@ export default function renderCheckout({
             retry.onclick = () => {
                 if (!current()) return;
                 delete window.warehouseCheckout;
+                clearWarehouseAuthorization(props.checkoutId);
                 retry.remove();
 
                 if (!stockConflict) {
@@ -115,8 +123,7 @@ export default function renderCheckout({
 
         if (warehouseConfig) validateWarehouseCheckout(warehouseConfig, props.checkoutId);
 
-        const configuredPublicPath = configurePublicPath(publicPath);
-        // Set the asset path before importing the application and its dependencies.
+        // The asset path and checkout stylesheet are initialized before authorization.
         const { default: CheckoutApp } = require('./CheckoutApp');
 
         render(
@@ -132,20 +139,49 @@ export default function renderCheckout({
     };
 
     const initialize = async (fromRetryClick: boolean, resolvedStockWarning?: string) => {
+        let restored = false;
+
         try {
+            const freshHandoff = new URLSearchParams(window.location.hash.slice(1)).has(
+                'warehouseHandoff',
+            );
+
+            if (freshHandoff || fromRetryClick) {
+                clearWarehouseAuthorization();
+            } else if (window.warehouseCheckout === undefined) {
+                const saved = restoreWarehouseAuthorization(props.checkoutId);
+
+                if (saved) {
+                    window.warehouseCheckout = saved;
+                    restored = true;
+                }
+            }
+
             await initializeWarehouseCheckout(container, props.checkoutId, current, fromRetryClick);
             if (!current()) return;
             if (recoveryRequired()) throw new Error(RECOVERY_MESSAGE);
             await validateCurrentWarehouse();
             if (current() && fromRetryClick) await restorePickupReview();
-            // Initial HTML can contain a stock error recorded before the successful retry.
-            mount(fromRetryClick, resolvedStockWarning);
+            if (!current()) return;
+            if (recoveryRequired()) throw new Error(RECOVERY_MESSAGE);
+
+            const verified = getWarehouseCheckout();
+
+            if (verified) rememberWarehouseAuthorization(verified);
+            // Refreshes and successful retries must use current checkout data.
+            mount(fromRetryClick || restored, resolvedStockWarning);
         } catch (error) {
+            if (!current()) return;
+            clearWarehouseAuthorization(props.checkoutId);
             message(true, error);
         }
     };
 
     try {
+        configuredPublicPath = configurePublicPath(publicPath);
+        // Development injects CSS when the module executes. Load it before the
+        // authorization button, while keeping asset URLs configured first.
+        require('../../scss/App.scss');
         showLocalCheckoutNotice(container);
 
         if (getWarehouseDeployment().mode !== 'off') {

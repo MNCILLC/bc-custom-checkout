@@ -1,3 +1,4 @@
+import { clearWarehouseAuthorization } from './authorizationStorage';
 import { getWarehouseCheckout, type WarehouseCheckoutConfig } from './config';
 
 export const RECOVERY_MESSAGE =
@@ -32,6 +33,7 @@ export function requireSubmissionReview(config?: WarehouseCheckoutConfig) {
 
     if (!key) return;
     attempted.add(key);
+    clearWarehouseAuthorization(config?.cartId ?? getWarehouseCheckout()?.cartId);
 
     try {
         window.localStorage.setItem(key, 'attempted');
