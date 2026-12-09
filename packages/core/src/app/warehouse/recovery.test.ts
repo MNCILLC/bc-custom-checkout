@@ -102,6 +102,21 @@ it.each([{ cartId: 'other' }, { revision: 'old' }, { version: 2 }])(
         expect(submissionNeedsReview()).toBe(false);
     },
 );
+it('a disabled policy for a different cart cannot clear an existing review flag', async () => {
+    requireSubmissionReview(config);
+    global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+            version: 1,
+            cartId: 'other-cart',
+            revision: config.validation.revision,
+            warehouse: config.warehouse,
+            singleAttemptPerCart: false,
+        }),
+    });
+    await expect(validateCurrentWarehouse()).rejects.toThrow('did not match');
+    expect(submissionNeedsReview()).toBe(true);
+});
 it('does not apply a late response after the cart capability changes', async () => {
     global.fetch = jest.fn().mockImplementation(async () => {
         const body = response();

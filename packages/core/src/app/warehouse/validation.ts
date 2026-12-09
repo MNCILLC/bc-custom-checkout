@@ -11,7 +11,13 @@ import {
     type PaymentGrant,
     warehousePaymentMediaType,
 } from './paymentAuthorization';
-import { RECOVERY_MESSAGE, requireSubmissionReview } from './recovery';
+import {
+    acceptSubmissionPolicy,
+    RECOVERY_MESSAGE,
+    requireSubmissionReview,
+    singleAttemptEnabled,
+    submissionNeedsReview,
+} from './recovery';
 import { type SubmissionSnapshot } from './submission';
 import { warehouseSubmissionInProgress } from './submissionState';
 import { type PaymentAttempt } from './testPayment';
@@ -93,6 +99,7 @@ export async function validateCurrentWarehouse(
             signal: controller.signal,
         });
         const result = (await response.json()) as {
+            singleAttemptPerCart?: boolean;
             recovery?: { status: string };
             code?: string;
             version: number;
@@ -111,18 +118,25 @@ export async function validateCurrentWarehouse(
             testProviderIneligibility?: TestProviderIneligibility;
         };
 
-        if (
-            response.status === 409 &&
-            result.recovery?.status === 'review_required' &&
-            result.code === 'SUBMISSION_REVIEW_REQUIRED' &&
+        const matchesCapability =
             result.version === 1 &&
             result.cartId === config.cartId &&
             result.revision === config.validation.revision &&
             getWarehouseCheckout()?.cartId === config.cartId &&
             getWarehouseCheckout()?.validation.token === config.validation.token &&
             getWarehouseCheckout()?.validation.revision === config.validation.revision &&
-            getWarehouseCheckout()?.validation.endpoint === config.validation.endpoint
-        ) {
+            getWarehouseCheckout()?.validation.endpoint === config.validation.endpoint;
+
+        const serverRequiresReview =
+            response.status === 409 &&
+            result.recovery?.status === 'review_required' &&
+            result.code === 'SUBMISSION_REVIEW_REQUIRED';
+
+        if (matchesCapability && !response.ok && typeof result.code === 'string') {
+            acceptSubmissionPolicy(config, serverRequiresReview || result.singleAttemptPerCart);
+        }
+
+        if (serverRequiresReview && matchesCapability) {
             requireSubmissionReview(config);
             acceptPaymentGrants(undefined);
             acceptCheckTestAuthorization(undefined);
@@ -161,14 +175,8 @@ export async function validateCurrentWarehouse(
             (testProvider &&
                 (result.testProviderClaimed !== true ||
                     result.testProviderAuthorization?.token !== testProvider.token)) ||
-            result.version !== 1 ||
-            result.cartId !== config.cartId ||
-            result.revision !== config.validation.revision ||
-            (submission && JSON.stringify(result.submission) !== JSON.stringify(submission)) ||
-            getWarehouseCheckout()?.validation.revision !== config.validation.revision ||
-            getWarehouseCheckout()?.validation.token !== config.validation.token ||
-            getWarehouseCheckout()?.validation.endpoint !== config.validation.endpoint ||
-            getWarehouseCheckout()?.cartId !== config.cartId
+            !matchesCapability ||
+            (submission && JSON.stringify(result.submission) !== JSON.stringify(submission))
         )
             throw new Error(
                 'Warehouse validation did not match this checkout. Return to your cart.',
@@ -177,9 +185,12 @@ export async function validateCurrentWarehouse(
         const verified = { ...config, warehouse: result.warehouse };
 
         validateWarehouseCheckout(verified, config.cartId);
+        acceptSubmissionPolicy(config, result.singleAttemptPerCart);
         // Fulfillment policy is supplied by the authenticated server response.
         acceptVerifiedInStorePickup(verified, result.verifiedInStorePickup);
         window.warehouseCheckout = verified;
+        // The merchant may have enabled protection between the offer and the claim.
+        if (attempt && !submissionNeedsReview(config)) requireSubmissionReview(config);
         acceptPaymentGrants(result.paymentAuthorizations);
         acceptCheckTestAuthorization(result.checkTestAuthorization);
         acceptTestProviderAuthorization(
@@ -187,7 +198,7 @@ export async function validateCurrentWarehouse(
             result.testProviderIneligibility,
         );
     } catch (error) {
-        if (attempt) {
+        if (attempt && singleAttemptEnabled(config)) {
             requireSubmissionReview(config);
             throw new Error(RECOVERY_MESSAGE);
         }

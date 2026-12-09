@@ -261,9 +261,9 @@ it('restores recovery guidance and never reopens payment after a recorded order 
     );
     await act(async () => mount());
     expect(screen.getByRole('alert')).toHaveTextContent(RECOVERY_MESSAGE);
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
     expect(app()).not.toHaveBeenCalled();
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(restoreWarehouseAuthorization(config.cartId)).toBeUndefined();
 });
 
@@ -283,7 +283,7 @@ it('honors authenticated server recovery even without a local hint', async () =>
     );
     await act(async () => mount());
     expect(screen.getByRole('alert')).toHaveTextContent(RECOVERY_MESSAGE);
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
     expect(app()).not.toHaveBeenCalled();
     expect(restoreWarehouseAuthorization(config.cartId)).toBeUndefined();
 });

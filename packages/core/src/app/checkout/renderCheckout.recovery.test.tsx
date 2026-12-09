@@ -26,7 +26,7 @@ const mount = (checkoutId = config.cartId) =>
         checkoutId,
         publicPath: 'https://assets.example/',
     });
-const success = () => ({
+const success = (changes = {}) => ({
     ok: true,
     status: 200,
     json: async () => ({
@@ -34,6 +34,7 @@ const success = () => ({
         cartId: config.cartId,
         revision: config.validation.revision,
         warehouse: config.warehouse,
+        ...changes,
     }),
 });
 const recovery = (changes = {}) => ({
@@ -147,8 +148,8 @@ it('shows authenticated server recovery on first entry without a browser hint, a
     await act(async () => mount());
     await authorize();
     expectReview();
-    // An existing hint blocks before any new validator or payment call.
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    // Read current store policy before honoring the saved hint.
+    expect(global.fetch).toHaveBeenCalledTimes(2);
 });
 it.each(['success', 'offline'])(
     'a persisted hint blocks cold initialization even if validation would return %s',
@@ -162,9 +163,22 @@ it.each(['success', 'offline'])(
         await act(async () => mount());
         await authorize();
         expectReview();
-        expect(global.fetch).not.toHaveBeenCalled();
+        expect(global.fetch).toHaveBeenCalledTimes(1);
     },
 );
+it('reopens an already blocked checkout when the merchant turns protection off', async () => {
+    global.fetch = jest
+        .fn()
+        .mockResolvedValueOnce(recovery())
+        .mockResolvedValueOnce(success({ singleAttemptPerCart: false }));
+    await act(async () => mount());
+    await authorize();
+    expectReview();
+    await act(async () => screen.getByRole('button', { name: 'Check again' }).click());
+    expect(app()).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(RECOVERY_MESSAGE)).not.toBeInTheDocument();
+    expect(window.localStorage.length).toBe(0);
+});
 it('server recovery remains visible when local storage is unavailable', async () => {
     jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
         throw new Error('storage denied');
