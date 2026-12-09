@@ -167,7 +167,7 @@ export async function submitWithWarehouseValidation<T>(
                     await validateCurrentWarehouse(undefined, submissionSnapshot(service), claim);
                     await assertFreightReady(service);
                     if (!canSubmitTestPayment() || fingerprint() !== reviewed)
-                        throw new Error(RECOVERY_MESSAGE);
+                        throw new Error('Checkout changed. Review your checkout before retrying.');
                     assertTestPayment(payment?.());
                 }
 

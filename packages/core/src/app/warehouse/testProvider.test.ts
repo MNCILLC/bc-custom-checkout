@@ -39,6 +39,7 @@ let offerCheck = false;
 let directCardGrant: PaymentGrant | undefined;
 let granted = true;
 let claimed = false;
+let singleAttemptPerCart: boolean | undefined;
 let claimCalls = 0;
 let duringClaim: (() => void) | undefined;
 let duringValidation: (() => void) | undefined;
@@ -116,6 +117,7 @@ beforeEach(() => {
     directCardGrant = undefined;
     granted = true;
     claimed = false;
+    singleAttemptPerCart = undefined;
     claimCalls = 0;
     duringClaim = duringValidation = undefined;
     uncertain = false;
@@ -126,7 +128,7 @@ beforeEach(() => {
 
         if (body.testProvider || body.checkTest || body.payment) {
             claimCalls++;
-            if (claimed)
+            if (claimed && singleAttemptPerCart !== false)
                 return {
                     ok: false,
                     json: async () => ({ message: 'already attempted' }),
@@ -143,6 +145,7 @@ beforeEach(() => {
                 cartId: config.cartId,
                 revision: config.validation.revision,
                 warehouse: config.warehouse,
+                singleAttemptPerCart,
                 submission: body.submission,
                 ...(directCardGrant ? { paymentAuthorizations: [directCardGrant] } : {}),
                 ...(body.payment ? { paymentClaimed: true } : {}),
@@ -332,6 +335,14 @@ it.each(['cheque', 'bigpaypay'])(
     },
 );
 
+it('allows the same cart to retry after an SDK failure with single-attempt protection off', async () => {
+    singleAttemptPerCart = false;
+    execute.mockRejectedValueOnce(new Error('Payment declined'));
+    await expect(submit()).rejects.toThrow('Payment declined');
+    expect(submissionNeedsReview()).toBe(false);
+    await expect(submit()).resolves.toBe('simulated-order');
+    expect(claimCalls).toBe(2);
+});
 it('shows recovery before checking a different payment method after a lost reply', async () => {
     uncertain = true;
     await expect(submit()).rejects.toThrow('Do not submit again');

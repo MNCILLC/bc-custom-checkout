@@ -7,18 +7,47 @@ export const RECOVERY_EVENT = 'warehouse-submission-recovery';
 
 const attempted = new Set<string>();
 
-function recoveryKey(config = getWarehouseCheckout()) {
-    return config
-        ? `warehouse-submission-recovery:v1:${config.validation.endpoint}:${config.cartId}`
-        : undefined;
+function recoveryKey(config: WarehouseCheckoutConfig) {
+    return `warehouse-submission-recovery:v1:${config.validation.endpoint}:${config.cartId}`;
 }
 
-// UX hint only. The backend permanent claim is authoritative across browsers/instances.
-// No credentials, payment details, outcome assumptions, expiry or reset are stored here.
-export function submissionNeedsReview(): boolean {
-    const key = recoveryKey();
+// Only a response for this signed checkout may disable protection.
+let disabledFor: WarehouseCheckoutConfig | undefined;
 
-    if (!key) return false;
+export function singleAttemptEnabled(config: WarehouseCheckoutConfig) {
+    return (
+        disabledFor?.cartId !== config.cartId ||
+        disabledFor.validation.endpoint !== config.validation.endpoint ||
+        disabledFor.validation.token !== config.validation.token ||
+        disabledFor.validation.revision !== config.validation.revision
+    );
+}
+
+export function acceptSubmissionPolicy(config: WarehouseCheckoutConfig, enabled: unknown) {
+    const previous = submissionNeedsReview(config);
+
+    disabledFor = enabled === false ? config : undefined;
+
+    if (enabled === false) {
+        const key = recoveryKey(config);
+
+        attempted.delete(key);
+
+        try {
+            window.localStorage.removeItem(key);
+        } catch {
+            // Ignore inaccessible storage while the server has disabled protection.
+        }
+    }
+
+    if (previous !== submissionNeedsReview(config)) window.dispatchEvent(new Event(RECOVERY_EVENT));
+}
+
+export function submissionNeedsReview(config = getWarehouseCheckout()): boolean {
+    if (!config || !singleAttemptEnabled(config)) return false;
+
+    const key = recoveryKey(config);
+
     if (attempted.has(key)) return true;
 
     try {
@@ -28,28 +57,25 @@ export function submissionNeedsReview(): boolean {
     }
 }
 
-export function requireSubmissionReview(config?: WarehouseCheckoutConfig) {
+export function requireSubmissionReview(config = getWarehouseCheckout()) {
+    if (!config || !singleAttemptEnabled(config)) return;
+
     const key = recoveryKey(config);
 
-    if (!key) return;
     attempted.add(key);
-    clearWarehouseAuthorization(config?.cartId ?? getWarehouseCheckout()?.cartId);
+    clearWarehouseAuthorization(config.cartId);
 
     try {
         window.localStorage.setItem(key, 'attempted');
     } catch {
-        // Same-tab fallback; server claim still protects other contexts.
+        // Same-tab fallback; the server claim still protects other contexts.
     }
 
     window.dispatchEvent(new Event(RECOVERY_EVENT));
 }
 
-// The server arbitrates other tabs. Also prevent repeat claims from this checkout
-// if browser storage is unavailable or a response disappears in transit.
 export function markSubmissionAttempt(config: WarehouseCheckoutConfig) {
-    const key = recoveryKey(config);
-
-    if (!key || attempted.has(key)) throw new Error(RECOVERY_MESSAGE);
+    if (submissionNeedsReview(config)) throw new Error(RECOVERY_MESSAGE);
     requireSubmissionReview(config);
 }
 

@@ -63,7 +63,7 @@ export default function renderCheckout({
         if (!current()) return;
         unmountComponentAtNode(container);
 
-        const recovery = recoveryRequired();
+        const recovery = failed && recoveryRequired();
         const notice = failed || recovery ? document.createElement('div') : createStartupLoading();
 
         const failureMessage =
@@ -77,6 +77,22 @@ export default function renderCheckout({
         notice.setAttribute('data-test', 'warehouse-initialization');
         if (recovery || failed) notice.textContent = recovery ? RECOVERY_MESSAGE : failureMessage;
         container.replaceChildren(notice);
+
+        if (recovery) {
+            const check = document.createElement('button');
+
+            check.type = 'button';
+            check.className = 'button button--primary optimizedCheckout-buttonPrimary';
+            check.textContent = 'Check again';
+
+            check.onclick = () => {
+                if (!current()) return;
+                check.disabled = true;
+                void initialize(true);
+            };
+
+            container.appendChild(check);
+        }
 
         if (failed && !recovery && warehouseInitializationEndpoint()) {
             const retry = document.createElement('button');
@@ -159,7 +175,6 @@ export default function renderCheckout({
 
             await initializeWarehouseCheckout(container, props.checkoutId, current, fromRetryClick);
             if (!current()) return;
-            if (recoveryRequired()) throw new Error(RECOVERY_MESSAGE);
             await validateCurrentWarehouse();
             if (current() && fromRetryClick) await restorePickupReview();
             if (!current()) return;
